@@ -2,7 +2,26 @@
 
 All notable changes to **OpenSMB** are documented in this file.
 
+## [v1.5.5] - 2026-12-14
+
+### Fixed
+- **SMB Share Access Regression from `v1.5.3` (`SEC_E_INVALID_TOKEN`):**
+  - Fixed `HybridNtlmMechanism.AcceptSecurityContext` returning `NTStatus.STATUS_MORE_PROCESSING_REQUIRED` instead of `NTStatus.SEC_I_CONTINUE_NEEDED` during Type 1 Negotiate, which caused `SMBLibrary.GSSProvider` to emit `NegState.Reject` (`SEC_E_INVALID_TOKEN`) when clients connected to shares in `v1.5.3`.
+  - Added full `GSSProvider` SPNEGO (`NegState.AcceptIncomplete` -> `NegState.AcceptCompleted`) + `AuditingNtlmMechanism` regression coverage in `ServiceEngineTests`.
+
+### Added & Improved
+- **Session Details — Sticky Accessed Files & Folders Log (Latest-First):**
+  - Added `SessionAccessTracker` (`OpenSmbServerEngine` + `ObservableFileStore` hook) to retain up to 100 accessed file and folder paths per active session even after short-lived SMB handles close.
+  - **Session Details** now pins the most recently accessed file or folder at the **top** alongside live **`OPEN`** vs **`RECENT`** state badges and activity timestamps.
+- **About Page Overhaul & Donate Placeholder:**
+  - Refreshed **PageAbout** headline, badges (`LAN NAS • Unlimited Sessions`), **Community & Support** card copy, and **Credits & Licenses** summary.
+  - Added a **Donate / Support (Coming Soon)** button on **About**.
+- **Documentation & Repository Preview:**
+  - Added Dashboard screenshot ([SS-Dashboard-01.png](assets/SS-Dashboard-01.png)) and NAS-focused positioning to `README.md`, plus a known-issue notice on `v1.5.3`.
+
 ## [v1.5.3] - 2026-12-14
+
+> **Known Issue (Fixed in [v1.5.5](#v155---2026-12-14)):** `v1.5.3` shipped with an SPNEGO NTLM negotiation regression (`SEC_E_INVALID_TOKEN`) that prevented SMB share access for clients. Upgrade directly to **v1.5.5** or later.
 
 ### Added
 - **Selective Windows User Account Integration & Import (`UseWindowsAuth`):**

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
@@ -22,6 +23,8 @@ public sealed class OpenSmbServerEngine : IDisposable
     private readonly ILogger<OpenSmbServerEngine> _logger;
     private readonly TransferStats _transferStats = new();
     private readonly BruteForceTracker _bruteForceTracker = new();
+    private readonly SessionAccessTracker _sessionAccessTracker = new();
+    private readonly ConcurrentDictionary<string, string?> _userUniqueSessionKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _sync = new();
 
     private SMBServer? _server;
@@ -227,6 +230,8 @@ public sealed class OpenSmbServerEngine : IDisposable
                 _server = null;
                 _activeShares = null;
                 _mountedSharePaths.Clear();
+                _sessionAccessTracker.Clear();
+                _userUniqueSessionKeys.Clear();
                 _isRunning = false;
                 _startedAtUtc = null;
                 _lastReadBytesPerSec = 0;
@@ -376,19 +381,49 @@ public sealed class OpenSmbServerEngine : IDisposable
                 try
                 {
                     var sessions = _server.GetSessionsInformation();
+                    var activeKeys = new HashSet<string>(StringComparer.Ordinal);
+                    var userSessionGroups = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (var s in sessions)
                     {
-                        var openFiles = ExtractOpenFiles(s);
+                        var endPoint = s.ClientEndPoint?.ToString() ?? "Unknown";
+                        var createdUtc = s.CreationDT.ToUniversalTime();
+                        var sessionKey = MakeSessionKey(endPoint, createdUtc);
+                        activeKeys.Add(sessionKey);
+
+                        var userName = string.IsNullOrEmpty(s.UserName) ? "(Anonymous)" : s.UserName;
+                        if (!string.IsNullOrEmpty(s.UserName))
+                        {
+                            if (!userSessionGroups.TryGetValue(s.UserName, out var list))
+                            {
+                                list = new List<string>();
+                                userSessionGroups[s.UserName] = list;
+                            }
+                            list.Add(sessionKey);
+                        }
+
+                        var openFiles = ExtractOpenFiles(s, out var liveHandles);
+                        var recentFiles = _sessionAccessTracker.ReconcileAndSnapshot(sessionKey, liveHandles);
+
                         status.ActiveSessions.Add(new ActiveSessionDto
                         {
-                            ClientEndPoint = s.ClientEndPoint?.ToString() ?? "Unknown",
+                            ClientEndPoint = endPoint,
                             MachineName = s.MachineName ?? string.Empty,
-                            Username = string.IsNullOrEmpty(s.UserName) ? "(Anonymous)" : s.UserName,
+                            Username = userName,
                             Dialect = s.Dialect.ToString(),
-                            CreationTimeUtc = s.CreationDT.ToUniversalTime(),
+                            CreationTimeUtc = createdUtc,
                             OpenFileCount = openFiles.Count,
-                            OpenFiles = openFiles
+                            OpenFiles = openFiles,
+                            RecentFiles = recentFiles
                         });
+                    }
+
+                    _sessionAccessTracker.PruneDisconnectedSessions(activeKeys);
+
+                    _userUniqueSessionKeys.Clear();
+                    foreach (var kv in userSessionGroups)
+                    {
+                        _userUniqueSessionKeys[kv.Key] = kv.Value.Count == 1 ? kv.Value[0] : null;
                     }
                 }
                 catch (Exception ex)
@@ -421,9 +456,28 @@ public sealed class OpenSmbServerEngine : IDisposable
         _lastSampleTimestamp = nowTicks;
     }
 
-    private static List<string> ExtractOpenFiles(SessionInformation session)
+    private static string MakeSessionKey(string clientEndPoint, DateTime creationTimeUtc) =>
+        $"{clientEndPoint}|{creationTimeUtc.Ticks}";
+
+    private void OnShareFileAccessed(string displayPath, string accessLabel, string userName)
+    {
+        if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(displayPath))
+        {
+            return;
+        }
+
+        if (_userUniqueSessionKeys.TryGetValue(userName, out var sessionKey) && !string.IsNullOrEmpty(sessionKey))
+        {
+            _sessionAccessTracker.RecordImmediateAccess(sessionKey, displayPath, accessLabel);
+        }
+    }
+
+    private static List<string> ExtractOpenFiles(
+        SessionInformation session,
+        out List<(string Path, string Access, DateTimeOffset OpenedUtc)> liveHandles)
     {
         var results = new List<string>();
+        liveHandles = new List<(string Path, string Access, DateTimeOffset OpenedUtc)>();
         try
         {
             if (session.OpenFiles is IEnumerable enumerable)
@@ -446,16 +500,20 @@ public sealed class OpenSmbServerEngine : IDisposable
                             _ => "Read"
                         };
 
-                        var openedDuration = nowUtc - openFile.OpenedDT.ToUniversalTime();
+                        var openedUtc = openFile.OpenedDT.ToUniversalTime();
+                        var openedDuration = nowUtc - openedUtc;
                         var durationLabel = FormatDuration(openedDuration);
                         results.Add($"{displayPath} [{accessLabel}, {durationLabel}]");
+                        liveHandles.Add((displayPath, accessLabel, new DateTimeOffset(openedUtc, TimeSpan.Zero)));
                     }
                     else if (item is not null)
                     {
                         var itemType = item.GetType();
                         var shareName = (itemType.GetProperty("ShareName")?.GetValue(item) ?? itemType.GetField("ShareName")?.GetValue(item))?.ToString() ?? string.Empty;
                         var path = (itemType.GetProperty("Path")?.GetValue(item) ?? itemType.GetField("Path")?.GetValue(item))?.ToString() ?? item.ToString() ?? string.Empty;
-                        results.Add(string.IsNullOrEmpty(shareName) ? path : $"\\{shareName}\\{path.TrimStart('\\', '/')}");
+                        var display = string.IsNullOrEmpty(shareName) ? path : $"\\{shareName}\\{path.TrimStart('\\', '/')}";
+                        results.Add(display);
+                        liveHandles.Add((display, "Open", DateTimeOffset.UtcNow));
                     }
                 }
             }
@@ -699,7 +757,8 @@ public sealed class OpenSmbServerEngine : IDisposable
             rawStore,
             _transferStats,
             () => (long)_currentConfig.Server.MinFreeDiskGb * 1024L * 1024 * 1024,
-            _logger);
+            _logger,
+            OnShareFileAccessed);
         var share = new FileSystemShare(shareName, auditedStore);
 
         share.AccessRequested += (_, args) =>

@@ -190,7 +190,7 @@ public sealed class BruteForceTracker
 /// Wraps IndependentNTLMAuthenticationProvider to report authentication outcomes
 /// without breaking SMBLibrary's SPNEGO/GSSAPI negotiation contract.
 /// </summary>
-internal sealed class AuditingNtlmMechanism : IGSSMechanism
+public sealed class AuditingNtlmMechanism : IGSSMechanism
 {
     private readonly IGSSMechanism _inner;
     private readonly Action<object?, string, NTStatus> _onAuthResult;

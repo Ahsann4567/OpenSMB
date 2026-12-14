@@ -282,7 +282,7 @@ public sealed class ServiceEngineTests : IDisposable
             "WORKGROUP", "alice", "SecretPass!99", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
         var type1 = okClient.InitializeSecurityContext(Array.Empty<byte>());
         object ctx = null!;
-        Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref ctx, type1, out var type2));
+        Assert.Equal(NTStatus.SEC_I_CONTINUE_NEEDED, mech.AcceptSecurityContext(ref ctx, type1, out var type2));
         var type3 = okClient.InitializeSecurityContext(type2);
         Assert.Equal(NTStatus.STATUS_SUCCESS, mech.AcceptSecurityContext(ref ctx, type3, out _));
 
@@ -295,7 +295,7 @@ public sealed class ServiceEngineTests : IDisposable
         var badClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
             "WORKGROUP", "alice", "WrongPass!", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
         object badCtx = null!;
-        Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref badCtx, badClient.InitializeSecurityContext(Array.Empty<byte>()), out var badType2));
+        Assert.Equal(NTStatus.SEC_I_CONTINUE_NEEDED, mech.AcceptSecurityContext(ref badCtx, badClient.InitializeSecurityContext(Array.Empty<byte>()), out var badType2));
         Assert.Equal(NTStatus.STATUS_LOGON_FAILURE, mech.AcceptSecurityContext(ref badCtx, badClient.InitializeSecurityContext(badType2), out _));
         Assert.True(mech.DeleteSecurityContext(ref badCtx));
 
@@ -305,10 +305,43 @@ public sealed class ServiceEngineTests : IDisposable
             var deniedClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
                 "WORKGROUP", deniedUser, "Anything123", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
             object deniedCtx = null!;
-            Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref deniedCtx, deniedClient.InitializeSecurityContext(Array.Empty<byte>()), out var dType2));
+            Assert.Equal(NTStatus.SEC_I_CONTINUE_NEEDED, mech.AcceptSecurityContext(ref deniedCtx, deniedClient.InitializeSecurityContext(Array.Empty<byte>()), out var dType2));
             Assert.Equal(NTStatus.STATUS_LOGON_FAILURE, mech.AcceptSecurityContext(ref deniedCtx, deniedClient.InitializeSecurityContext(dType2), out _));
             Assert.True(mech.DeleteSecurityContext(ref deniedCtx));
         }
+
+        // 4. Full SPNEGO GSSProvider + AuditingNtlmMechanism regression test
+        var auditEvents = new List<(string User, NTStatus Status)>();
+        var audited = new AuditingNtlmMechanism(mech, (_, user, status) => auditEvents.Add((user, status)));
+        var gss = new SMBLibrary.Authentication.GSSAPI.GSSProvider(audited);
+
+        var spnegoClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
+            "WORKGROUP", "alice", "SecretPass!99", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
+        var initMsg = new SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationTokenInit
+        {
+            MechanismTypeList = new List<byte[]> { mech.Identifier },
+            MechanismToken = spnegoClient.InitializeSecurityContext(Array.Empty<byte>())
+        };
+
+        SMBLibrary.Authentication.GSSAPI.GSSContext gssCtx = null!;
+        Assert.Equal(NTStatus.SEC_I_CONTINUE_NEEDED, gss.AcceptSecurityContext(ref gssCtx, initMsg.GetBytes(true), out var spnegoOut1));
+        var parsedChallenge = Assert.IsType<SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationTokenResponse>(
+            SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationToken.ReadToken(spnegoOut1, 0, true));
+        Assert.Equal(SMBLibrary.Authentication.GSSAPI.NegState.AcceptIncomplete, parsedChallenge.NegState);
+        Assert.Empty(auditEvents); // Type 1 SEC_I_CONTINUE_NEEDED must NEVER count as failed login
+
+        var respMsg = new SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationTokenResponse
+        {
+            ResponseToken = spnegoClient.InitializeSecurityContext(parsedChallenge.ResponseToken)
+        };
+        Assert.Equal(NTStatus.STATUS_SUCCESS, gss.AcceptSecurityContext(ref gssCtx, respMsg.GetBytes(), out var spnegoOut2));
+        var parsedAccept = Assert.IsType<SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationTokenResponse>(
+            SMBLibrary.Authentication.GSSAPI.SimpleProtectedNegotiationToken.ReadToken(spnegoOut2, 0, true));
+        Assert.Equal(SMBLibrary.Authentication.GSSAPI.NegState.AcceptCompleted, parsedAccept.NegState);
+        Assert.Single(auditEvents);
+        Assert.Equal(("alice", NTStatus.STATUS_SUCCESS), auditEvents[0]);
+        Assert.Equal(spnegoClient.GetSessionKey(), gss.GetContextAttribute(gssCtx, SMBLibrary.Authentication.GSSAPI.GSSAttributeName.SessionKey) as byte[]);
+        Assert.True(gss.DeleteSecurityContext(ref gssCtx));
     }
 
     [Fact]
@@ -319,5 +352,69 @@ public sealed class ServiceEngineTests : IDisposable
         Assert.DoesNotContain(accounts, a => string.Equals(a.Username, "DefaultAccount", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(accounts, a => string.Equals(a.Username, "WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(accounts, a => a.Username.EndsWith("$", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SessionAccessTracker_PinsLatestAccessAtTop_AndRetainsClosedHandles()
+    {
+        var tracker = new SessionAccessTracker();
+        var t0 = new DateTimeOffset(2026, 12, 14, 8, 0, 0, TimeSpan.Zero);
+        const string sessKey = "192.168.4.8:55001|123";
+
+        // 1. Short-lived browse access recorded immediately before handle closes
+        tracker.RecordImmediateAccess(sessKey, @"\Media\FolderA", "Read", t0);
+
+        // 2. Movie file opened at t0+5s -> must be on top
+        var s1 = tracker.ReconcileAndSnapshot(sessKey, new[]
+        {
+            (@"\Media\Movie.mkv", "Read", t0.AddSeconds(5))
+        }, t0.AddSeconds(5));
+
+        Assert.Equal(2, s1.Count);
+        Assert.Equal(@"\Media\Movie.mkv", s1[0].Path);
+        Assert.True(s1[0].IsOpen);
+        Assert.Equal(@"\Media\FolderA", s1[1].Path);
+        Assert.False(s1[1].IsOpen);
+
+        // 3. New photo opened while Movie.mkv stays open -> Photo pins at top, Movie stays #2
+        var s2 = tracker.ReconcileAndSnapshot(sessKey, new[]
+        {
+            (@"\Media\Movie.mkv", "Read", t0.AddSeconds(5)),
+            (@"\Media\Photo.jpg", "Read/Write", t0.AddSeconds(10))
+        }, t0.AddSeconds(10));
+
+        Assert.Equal(3, s2.Count);
+        Assert.Equal(@"\Media\Photo.jpg", s2[0].Path);
+        Assert.Equal(@"\Media\Movie.mkv", s2[1].Path);
+        Assert.Equal(@"\Media\FolderA", s2[2].Path);
+
+        // 4. Photo closes -> remains pinned at top marked RECENT
+        var s3 = tracker.ReconcileAndSnapshot(sessKey, new[]
+        {
+            (@"\Media\Movie.mkv", "Read", t0.AddSeconds(5))
+        }, t0.AddSeconds(15));
+
+        Assert.Equal(3, s3.Count);
+        Assert.Equal(@"\Media\Photo.jpg", s3[0].Path);
+        Assert.False(s3[0].IsOpen);
+        Assert.Equal(0, s3[0].HandleCount);
+        Assert.Equal(@"\Media\Movie.mkv", s3[1].Path);
+        Assert.True(s3[1].IsOpen);
+
+        // 5. Re-opening FolderA bumps FolderA straight to the top
+        tracker.RecordImmediateAccess(sessKey, @"\Media\FolderA", "Read", t0.AddSeconds(20));
+        var s4 = tracker.ReconcileAndSnapshot(sessKey, new[]
+        {
+            (@"\Media\Movie.mkv", "Read", t0.AddSeconds(5))
+        }, t0.AddSeconds(21));
+
+        Assert.Equal(@"\Media\FolderA", s4[0].Path);
+        Assert.Equal(@"\Media\Photo.jpg", s4[1].Path);
+        Assert.Equal(@"\Media\Movie.mkv", s4[2].Path);
+
+        // 6. Pruning inactive sessions clears old keys
+        tracker.PruneDisconnectedSessions(Array.Empty<string>());
+        var s5 = tracker.ReconcileAndSnapshot(sessKey, Array.Empty<(string, string, DateTimeOffset)>(), t0.AddSeconds(30));
+        Assert.Empty(s5);
     }
 }

@@ -27,11 +27,10 @@ namespace OpenSMB.UI;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "v1.5.3";
+    private const string AppVersion = "v1.5.5";
     private const string GitHubRepoUrl = "https://github.com/yeasir19/OpenSMB";
     private const string GitHubReleasesUrl = "https://github.com/yeasir19/OpenSMB/releases";
     private const string GitHubIssuesUrl = "https://github.com/yeasir19/OpenSMB/issues";
-    private const string CreatorProfileUrl = "https://github.com/yeasir19";
     private const string RegistryPrefsPath = @"Software\OpenSMB";
     private const string RegistryRunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "OpenSMB";
@@ -89,8 +88,9 @@ public partial class MainWindow : Window
         public string AccessLabel { get; init; } = "Read";
         public string DurationLabel { get; init; } = "-";
         public int HandleCount { get; init; } = 1;
-        public string HandleBadgeText => HandleCount > 1 ? $"×{HandleCount}" : string.Empty;
-        public Visibility HandlesBadgeVisibility => HandleCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+        public string StateLabel { get; init; } = "OPEN";
+        public SolidColorBrush StateBg { get; init; } = new(System.Windows.Media.Color.FromRgb(22, 78, 99));
+        public SolidColorBrush StateFg { get; init; } = new(System.Windows.Media.Color.FromRgb(103, 232, 249));
         public string TooltipText { get; init; } = string.Empty;
         public SolidColorBrush AccessBg { get; init; } = new(System.Windows.Media.Color.FromRgb(6, 78, 59));
         public SolidColorBrush AccessFg { get; init; } = new(System.Windows.Media.Color.FromRgb(110, 231, 183));
@@ -826,7 +826,10 @@ public partial class MainWindow : Window
                     a.MachineName != b.MachineName ||
                     a.OpenFileCount != b.OpenFileCount ||
                     a.Dialect != b.Dialect ||
-                    !a.OpenFiles.SequenceEqual(b.OpenFiles))
+                    !a.OpenFiles.SequenceEqual(b.OpenFiles) ||
+                    a.RecentFiles.Count != b.RecentFiles.Count ||
+                    !a.RecentFiles.Select(r => (r.Path, r.Access, r.HandleCount, r.IsOpen, r.LastAccessedUtc))
+                        .SequenceEqual(b.RecentFiles.Select(r => (r.Path, r.Access, r.HandleCount, r.IsOpen, r.LastAccessedUtc))))
                 {
                     identical = false;
                     break;
@@ -1109,18 +1112,98 @@ public partial class MainWindow : Window
             SessionDetailDisconnectBtn.IsEnabled = false;
         }
 
-        var grouped = BuildGroupedSessionFileRows(session.OpenFiles);
-        SessionDetailHandlesText.Text = grouped.Count == session.OpenFileCount
-            ? session.OpenFileCount.ToString()
-            : $"{session.OpenFileCount} ({grouped.Count} unique)";
+        List<SessionFileDetailRow> rows;
+        if (session.RecentFiles.Count > 0)
+        {
+            rows = BuildRecentSessionFileRows(session.RecentFiles);
+            int openCount = session.RecentFiles.Count(r => r.IsOpen);
+            int recentCount = session.RecentFiles.Count - openCount;
+            SessionDetailHandlesText.Text = recentCount > 0
+                ? $"{openCount} open • {recentCount} recent"
+                : $"{openCount} open";
+        }
+        else
+        {
+            rows = BuildGroupedSessionFileRows(session.OpenFiles);
+            SessionDetailHandlesText.Text = rows.Count == session.OpenFileCount
+                ? session.OpenFileCount.ToString()
+                : $"{session.OpenFileCount} ({rows.Count} unique)";
+        }
 
         _sessionDetailFiles.Clear();
-        foreach (var row in grouped)
+        foreach (var row in rows)
         {
             _sessionDetailFiles.Add(row);
         }
 
         SessionDetailEmptyText.Visibility = _sessionDetailFiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static List<SessionFileDetailRow> BuildRecentSessionFileRows(IEnumerable<SessionFileAccessDto> entries)
+    {
+        var readBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#064E3B")!;
+        var readFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#6EE7B7")!;
+        var writeBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#78350F")!;
+        var writeFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#FCD34D")!;
+        var openBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#164E63")!;
+        var openFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#67E8F9")!;
+        var recentBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#1E293B")!;
+        var recentFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#94A3B8")!;
+        readBg.Freeze(); readFg.Freeze();
+        writeBg.Freeze(); writeFg.Freeze();
+        openBg.Freeze(); openFg.Freeze();
+        recentBg.Freeze(); recentFg.Freeze();
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        var list = new List<SessionFileDetailRow>();
+        foreach (var item in entries)
+        {
+            bool isWrite = item.Access.Contains("Write", StringComparison.OrdinalIgnoreCase);
+            string stateLabel = item.IsOpen
+                ? (item.HandleCount > 1 ? $"OPEN ×{item.HandleCount}" : "OPEN")
+                : "RECENT";
+
+            string activityText;
+            if (item.IsOpen)
+            {
+                var openAge = nowUtc - item.FirstOpenedUtc;
+                if (openAge < TimeSpan.Zero) openAge = TimeSpan.Zero;
+                activityText = openAge.TotalSeconds < 2 ? "Open now" : $"Open {FormatShortElapsed(openAge)}";
+            }
+            else
+            {
+                var ago = nowUtc - item.LastAccessedUtc;
+                if (ago < TimeSpan.Zero) ago = TimeSpan.Zero;
+                activityText = ago.TotalSeconds < 2 ? "Just now" : $"{FormatShortElapsed(ago)} ago";
+            }
+
+            string tooltip = item.IsOpen
+                ? $"{item.Path}\nState: Active ({item.HandleCount} handle{(item.HandleCount == 1 ? "" : "s")})\nAccess: {item.Access} • Last accessed: {item.LastAccessedUtc.ToLocalTime():HH:mm:ss}"
+                : $"{item.Path}\nState: Closed (pinned recent access)\nAccess: {item.Access} • Last accessed: {item.LastAccessedUtc.ToLocalTime():HH:mm:ss}";
+
+            list.Add(new SessionFileDetailRow
+            {
+                FilePath = item.Path,
+                AccessLabel = item.Access,
+                DurationLabel = activityText,
+                HandleCount = item.HandleCount,
+                StateLabel = stateLabel,
+                StateBg = item.IsOpen ? openBg : recentBg,
+                StateFg = item.IsOpen ? openFg : recentFg,
+                TooltipText = tooltip,
+                AccessBg = isWrite ? writeBg : readBg,
+                AccessFg = isWrite ? writeFg : readFg
+            });
+        }
+
+        return list;
+    }
+
+    private static string FormatShortElapsed(TimeSpan elapsed)
+    {
+        if (elapsed.TotalHours >= 1) return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
+        if (elapsed.TotalMinutes >= 1) return $"{elapsed.Minutes}m {elapsed.Seconds}s";
+        return $"{Math.Max(1, (int)elapsed.TotalSeconds)}s";
     }
 
     private static List<SessionFileDetailRow> BuildGroupedSessionFileRows(IEnumerable<string> rawEntries)
@@ -1129,10 +1212,14 @@ public partial class MainWindow : Window
         var readFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#6EE7B7")!;
         var writeBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#78350F")!;
         var writeFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#FCD34D")!;
+        var openBg = (SolidColorBrush)new BrushConverter().ConvertFromString("#164E63")!;
+        var openFg = (SolidColorBrush)new BrushConverter().ConvertFromString("#67E8F9")!;
         readBg.Freeze();
         readFg.Freeze();
         writeBg.Freeze();
         writeFg.Freeze();
+        openBg.Freeze();
+        openFg.Freeze();
 
         var parsed = new List<(string Path, string Access, string Duration)>();
         foreach (var raw in rawEntries)
@@ -1172,6 +1259,9 @@ public partial class MainWindow : Window
                     AccessLabel = first.Access,
                     DurationLabel = first.Duration,
                     HandleCount = count,
+                    StateLabel = count > 1 ? $"OPEN ×{count}" : "OPEN",
+                    StateBg = openBg,
+                    StateFg = openFg,
                     TooltipText = tooltip,
                     AccessBg = isWrite ? writeBg : readBg,
                     AccessFg = isWrite ? writeFg : readFg
@@ -1189,16 +1279,15 @@ public partial class MainWindow : Window
             $"Session: {SessionDetailIpText.Text} ({SessionDetailStatusText.Text})",
             $"Device / User: {SessionDetailDeviceUserText.Text}",
             $"Protocol & Age: {SessionDetailProtoText.Text}",
-            $"Open Handles: {SessionDetailHandlesText.Text}"
+            $"Tracked Files: {SessionDetailHandlesText.Text}"
         };
 
         if (_sessionDetailFiles.Count > 0)
         {
-            lines.Add("Open Files:");
+            lines.Add("Accessed Files & Folders (Latest First):");
             foreach (var f in _sessionDetailFiles)
             {
-                var countSuffix = f.HandleCount > 1 ? $" x{f.HandleCount}" : string.Empty;
-                lines.Add($"  - {f.FilePath} [{f.AccessLabel}, {f.DurationLabel}{countSuffix}]");
+                lines.Add($"  - {f.FilePath} [{f.StateLabel}, {f.AccessLabel}, {f.DurationLabel}]");
             }
         }
 
@@ -2879,7 +2968,11 @@ public partial class MainWindow : Window
     private void OpenGitHubRepoBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubRepoUrl);
     private void OpenGitHubReleasesBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubReleasesUrl);
     private void OpenGitHubIssuesBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubIssuesUrl);
-    private void OpenCreatorProfileBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(CreatorProfileUrl);
+
+    private async void DonateComingSoonBtn_Click(object sender, RoutedEventArgs e) =>
+        await ShowInfoAsync(
+            "Support / Donate — Coming Soon",
+            "Thank you for wanting to support OpenSMB!\n\nDirect donation and sponsorship options are currently being finalized and will be enabled in an upcoming release.\n\nIn the meantime, starring the repository or sharing feedback on GitHub helps a lot!");
 
     private static async void OpenExternalUrl(string url)
     {

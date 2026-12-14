@@ -32,7 +32,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="OpenSMB" FontSize="19" FontWeight="Bold" Foreground="White"/>
                             <Border Background="#1E3A8A" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v1.5.3" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
+                                <TextBlock Text="v1.5.5" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Local Network File Sharing" FontSize="11" Foreground="{StaticResource TextMuted}"/>
@@ -988,7 +988,7 @@
             <ScrollViewer x:Name="PageAbout" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,6,0">
                     <TextBlock Text="About OpenSMB" FontSize="24" FontWeight="Bold" Foreground="White"/>
-                    <TextBlock Text="App version, automatic updates, system summary, and creator details" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,18" TextWrapping="Wrap"/>
+                    <TextBlock Text="App version, updates, system summary, NAS capabilities, and support" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,18" TextWrapping="Wrap"/>
 
                     <!-- Hero Card -->
                     <Border Background="#162032" CornerRadius="12" Padding="22" Margin="0,0,0,14" BorderBrush="#1E3A8A" BorderThickness="1">
@@ -1002,13 +1002,16 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Text="OpenSMB" FontSize="24" FontWeight="Bold" Foreground="White"/>
                                     <Border Background="#1D4ED8" CornerRadius="6" Padding="9,3" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.3" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.5" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
                                     </Border>
                                 </StackPanel>
-                                <TextBlock Text="Fast, unlimited local network folder sharing for Windows 10 &amp; 11" FontSize="14" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                <TextBlock Text="Turn any Windows 10 or 11 PC into a fast, manageable local NAS — unlimited SMB2/SMB3 sharing beyond the 20-user cap" FontSize="14" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                 <WrapPanel>
                                     <Border Background="#0F172A" CornerRadius="6" Padding="8,4" Margin="0,0,8,4" BorderBrush="#334155" BorderThickness="1">
                                         <TextBlock Text="Windows 10 / 11 (x64)" FontSize="11.5" Foreground="#93C5FD"/>
+                                    </Border>
+                                    <Border Background="#0F172A" CornerRadius="6" Padding="8,4" Margin="0,0,8,4" BorderBrush="#334155" BorderThickness="1">
+                                        <TextBlock Text="LAN NAS • Unlimited Sessions" FontSize="11.5" Foreground="#38BDF8"/>
                                     </Border>
                                     <Border Background="#0F172A" CornerRadius="6" Padding="8,4" Margin="0,0,8,4" BorderBrush="#334155" BorderThickness="1">
                                         <TextBlock Text="SMB2 / SMB3 • Port 445" FontSize="11.5" Foreground="#6EE7B7"/>
@@ -1060,16 +1063,16 @@
                         </Border>
                     </Grid>
 
-                    <!-- Creator & Community Card -->
+                    <!-- Community & Support Card -->
                     <Border Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="18" Margin="0,0,0,14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="Creator &amp; Community" FontSize="15" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
-                            <TextBlock Text="Created &amp; maintained by Yeasir (@yeasir19)" FontSize="14" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,6"/>
-                            <TextBlock Text="Built for everyday Windows users, creators, and small teams who need fast, reliable local file sharing without arbitrary session caps." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBlock Text="Community &amp; Support" FontSize="15" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,6"/>
+                            <TextBlock Text="OpenSMB Project — Free &amp; Open-Source for Windows" FontSize="14" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,6"/>
+                            <TextBlock Text="Turn any Windows PC into a fast, manageable local NAS — built for home setups, studios, offices, and teams of any size beyond Windows's 20-user limit, with full control over access, speed, disk protection, and security." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                             <WrapPanel>
                                 <Button Content="GitHub Repository" Click="OpenGitHubRepoBtn_Click" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,4"/>
                                 <Button Content="Report Bug / Request Feature" Click="OpenGitHubIssuesBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,4"/>
-                                <Button Content="Creator Profile (@yeasir19)" Click="OpenCreatorProfileBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,0,0,4"/>
+                                <Button x:Name="AboutDonateBtn" Content="Donate / Support (Coming Soon)" Click="DonateComingSoonBtn_Click" Style="{StaticResource SecondaryBtn}" Foreground="#FDE68A" Margin="0,0,0,4"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -1081,7 +1084,8 @@
                             <TextBlock FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" LineHeight="20">
                                 <Run Text="• OpenSMB Source Code: "/><Run Text="MIT License" FontWeight="SemiBold" Foreground="White"/><LineBreak/>
                                 <Run Text="• SMB2/3 Protocol Engine: "/><Run Text="SMBLibrary &amp; SMBLibrary.Win32 (LGPL-3.0-or-later)" FontWeight="SemiBold" Foreground="White"/><Run Text=" by Tal Aloni"/><LineBreak/>
-                                <Run Text="• Credential Security: "/><Run Text="Windows DPAPI encryption + AES-256-GCM portable backups" Foreground="White"/>
+                                <Run Text="• Security &amp; Auth Stack: "/><Run Text="Windows DPAPI encryption, AES-256-GCM backups, Windows SSPI NTLM &amp; Brute-Force Shield" Foreground="White"/><LineBreak/>
+                                <Run Text="• Windows Packaging: "/><Run Text="Inno Setup 6" Foreground="White"/>
                             </TextBlock>
                         </StackPanel>
                     </Border>
@@ -1304,7 +1308,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="Session Details" FontSize="20" FontWeight="Bold" Foreground="White"/>
-                            <TextBlock x:Name="SessionDetailSubtitleText" Text="Live connection summary and active open file handles"
+                            <TextBlock x:Name="SessionDetailSubtitleText" Text="Live connection summary and pinned accessed files &amp; folders (latest on top)"
                                        FontSize="12.5" Foreground="{StaticResource TextMuted}" Margin="0,3,0,0"/>
                         </StackPanel>
                         <Border x:Name="SessionDetailStatusBadge" Grid.Column="1" Background="#064E3B" CornerRadius="7" Padding="11,5" VerticalAlignment="Center">
@@ -1337,7 +1341,7 @@
                         </Border>
                         <Border Background="#0B1120" CornerRadius="8" Padding="11,9" BorderBrush="#1E293B" BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="OPEN HANDLES" FontSize="10" FontWeight="SemiBold" Foreground="#64748B"/>
+                                <TextBlock Text="TRACKED FILES" FontSize="10" FontWeight="SemiBold" Foreground="#64748B"/>
                                 <TextBlock x:Name="SessionDetailHandlesText" Text="0" FontSize="13" FontWeight="SemiBold" Foreground="#34D399" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
@@ -1345,8 +1349,8 @@
 
                     <!-- Section Header -->
                     <Grid Grid.Row="2" Margin="0,0,0,6">
-                        <TextBlock Text="OPEN FILES &amp; FOLDERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
-                        <TextBlock Text="Repeated handles grouped automatically" FontSize="11" Foreground="#64748B" HorizontalAlignment="Right"/>
+                        <TextBlock Text="OPEN &amp; RECENT FILES / FOLDERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                        <TextBlock Text="Latest access pinned at top" FontSize="11" Foreground="#64748B" HorizontalAlignment="Right"/>
                     </Grid>
 
                     <!-- Structured File List -->
@@ -1362,14 +1366,14 @@
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="82"/>
                                         <ColumnDefinition Width="95"/>
-                                        <ColumnDefinition Width="75"/>
+                                        <ColumnDefinition Width="86"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="Path" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8"/>
-                                    <TextBlock Grid.Column="1" Text="Handles" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="State" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="Access" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Center"/>
-                                    <TextBlock Grid.Column="3" Text="Duration" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="3" Text="Activity" FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" HorizontalAlignment="Right"/>
                                 </Grid>
                             </Border>
 
@@ -1382,16 +1386,15 @@
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="58"/>
+                                                            <ColumnDefinition Width="82"/>
                                                             <ColumnDefinition Width="95"/>
-                                                            <ColumnDefinition Width="75"/>
+                                                            <ColumnDefinition Width="86"/>
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Grid.Column="0" Text="{Binding FilePath}" FontFamily="Consolas" FontSize="12"
                                                                    Foreground="#E2E8F0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                                                        <Border Grid.Column="1" Background="#1E3A8A" CornerRadius="5" Padding="6,2"
-                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                Visibility="{Binding HandlesBadgeVisibility}">
-                                                            <TextBlock Text="{Binding HandleBadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="#93C5FD"/>
+                                                        <Border Grid.Column="1" Background="{Binding StateBg}" CornerRadius="5" Padding="7,2"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding StateLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding StateFg}"/>
                                                         </Border>
                                                         <Border Grid.Column="2" Background="{Binding AccessBg}" CornerRadius="5" Padding="8,2"
                                                                 HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -1404,7 +1407,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <TextBlock x:Name="SessionDetailEmptyText" Text="No open file handles right now."
+                                    <TextBlock x:Name="SessionDetailEmptyText" Text="No accessed files or folders recorded in this session yet."
                                                Foreground="#64748B" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Margin="0,28" Visibility="Collapsed"/>
                                 </Grid>

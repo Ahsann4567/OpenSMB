@@ -164,7 +164,7 @@ public sealed class HybridNtlmMechanism : IGSSMechanism
                 hybrid.SspiContext = sspiCtx;
                 hybrid.ServerChallenge = serverChallenge;
                 context = hybrid;
-                return NTStatus.STATUS_MORE_PROCESSING_REQUIRED;
+                return NTStatus.SEC_I_CONTINUE_NEEDED;
             }
 
             if (sspiCtx is not null)

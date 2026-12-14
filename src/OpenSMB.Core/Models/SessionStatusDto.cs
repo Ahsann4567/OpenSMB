@@ -48,6 +48,17 @@ public sealed class ActiveSessionDto
     public DateTime CreationTimeUtc { get; set; }
     public int OpenFileCount { get; set; }
     public List<string> OpenFiles { get; set; } = new();
+    public List<SessionFileAccessDto> RecentFiles { get; set; } = new();
+}
+
+public sealed class SessionFileAccessDto
+{
+    public string Path { get; set; } = string.Empty;
+    public string Access { get; set; } = "Read";
+    public int HandleCount { get; set; }
+    public bool IsOpen { get; set; }
+    public DateTimeOffset FirstOpenedUtc { get; set; }
+    public DateTimeOffset LastAccessedUtc { get; set; }
 }
 
 public sealed class WindowsAccountDto

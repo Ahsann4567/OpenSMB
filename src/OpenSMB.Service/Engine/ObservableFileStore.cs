@@ -100,6 +100,7 @@ public sealed class ObservableFileStore : INTFileStore
     private readonly INTFileStore _inner;
     private readonly TransferStats _stats;
     private readonly Func<long>? _minFreeDiskBytesProvider;
+    private readonly Action<string, string, string>? _onFileAccessed;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<object, (string Path, string User)> _handles = new();
     private long _lastDiskCheckTick;
@@ -107,7 +108,7 @@ public sealed class ObservableFileStore : INTFileStore
     private long _lastLowDiskLogTick;
 
     public ObservableFileStore(string shareName, INTFileStore inner, TransferStats stats, ILogger logger)
-        : this(shareName, string.Empty, inner, stats, null, logger)
+        : this(shareName, string.Empty, inner, stats, null, logger, null)
     {
     }
 
@@ -117,13 +118,15 @@ public sealed class ObservableFileStore : INTFileStore
         INTFileStore inner,
         TransferStats stats,
         Func<long>? minFreeDiskBytesProvider,
-        ILogger logger)
+        ILogger logger,
+        Action<string, string, string>? onFileAccessed = null)
     {
         _shareName = shareName;
         _shareRootPath = shareRootPath;
         _inner = inner;
         _stats = stats;
         _minFreeDiskBytesProvider = minFreeDiskBytesProvider;
+        _onFileAccessed = onFileAccessed;
         _logger = logger;
     }
 
@@ -224,6 +227,16 @@ public sealed class ObservableFileStore : INTFileStore
             var user = string.IsNullOrWhiteSpace(securityContext?.UserName) ? "(Unknown)" : securityContext.UserName;
             var cleanPath = (path ?? string.Empty).TrimStart('\\', '/');
             _handles[handle] = (cleanPath, user);
+
+            if (_onFileAccessed is not null)
+            {
+                var displayPath = string.IsNullOrEmpty(cleanPath) ? $"\\{_shareName}" : $"\\{_shareName}\\{cleanPath}";
+                bool hasRead = desiredAccess.HasFlag(AccessMask.GENERIC_READ) ||
+                               ((uint)desiredAccess & 0x00000001u) != 0 ||
+                               !requestsWrite;
+                string accessLabel = (hasRead && requestsWrite) ? "Read/Write" : requestsWrite ? "Write" : "Read";
+                _onFileAccessed(displayPath, accessLabel, user);
+            }
 
             if (fileStatus is FileStatus.FILE_CREATED or FileStatus.FILE_OVERWRITTEN or FileStatus.FILE_SUPERSEDED)
             {
