@@ -357,10 +357,13 @@ public sealed class ConfigStore
                 Username = u.Username,
                 FullName = u.FullName,
                 Password = string.Empty,
-                ProtectedPassword = string.IsNullOrEmpty(u.ProtectedPassword) && !string.IsNullOrEmpty(u.Password)
-                    ? DpapiProtector.Protect(u.Password)
-                    : u.ProtectedPassword,
-                HasPassword = u.HasPassword || !string.IsNullOrEmpty(u.Password) || !string.IsNullOrEmpty(u.ProtectedPassword),
+                ProtectedPassword = u.UseWindowsAuth
+                    ? string.Empty
+                    : string.IsNullOrEmpty(u.ProtectedPassword) && !string.IsNullOrEmpty(u.Password)
+                        ? DpapiProtector.Protect(u.Password)
+                        : u.ProtectedPassword,
+                HasPassword = !u.UseWindowsAuth && (u.HasPassword || !string.IsNullOrEmpty(u.Password) || !string.IsNullOrEmpty(u.ProtectedPassword)),
+                UseWindowsAuth = u.UseWindowsAuth,
                 IsEnabled = u.IsEnabled
             }).ToList(),
             Shares = inMemoryConfig.Shares

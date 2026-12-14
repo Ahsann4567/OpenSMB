@@ -48,4 +48,40 @@ public sealed class UpdaterTests
         Assert.Equal("https://example.com/full.sha256", shaUrl);
         Assert.False(isSlim);
     }
+
+    [Fact]
+    public void UiLayoutPreferences_RoundTripsColumnWidths_AndClampsWindowBounds()
+    {
+        var cols = new List<ColumnWidthPref>
+        {
+            new(215.5, System.Windows.Controls.DataGridLengthUnitType.Pixel),
+            new(1.5, System.Windows.Controls.DataGridLengthUnitType.Star)
+        };
+
+        var json = UiLayoutPreferences.SerializeColumnWidths(cols);
+        var restored = UiLayoutPreferences.DeserializeColumnWidths(json);
+
+        Assert.NotNull(restored);
+        Assert.Equal(2, restored!.Count);
+        Assert.Equal(215.5, restored[0].Value);
+        Assert.Equal(System.Windows.Controls.DataGridLengthUnitType.Pixel, restored[0].UnitType);
+        Assert.Equal(1.5, restored[1].Value);
+        Assert.Equal(System.Windows.Controls.DataGridLengthUnitType.Star, restored[1].UnitType);
+
+        // Window larger or off-screen gets clamped safely inside virtual screen
+        var clamped = UiLayoutPreferences.ClampWindowBounds(
+            new WindowBoundsPref(500, 400, 99999, -500, true),
+            minWidth: 980,
+            minHeight: 660,
+            virtualLeft: 0,
+            virtualTop: 0,
+            virtualWidth: 1920,
+            virtualHeight: 1080);
+
+        Assert.Equal(980, clamped.Width);
+        Assert.Equal(660, clamped.Height);
+        Assert.InRange(clamped.Left!.Value, -780, 1720);
+        Assert.InRange(clamped.Top!.Value, 0, 960);
+        Assert.True(clamped.IsMaximized);
+    }
 }

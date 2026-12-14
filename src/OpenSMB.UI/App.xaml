@@ -316,7 +316,41 @@
             </Setter>
         </Style>
 
-        <!-- Pixel-Aligned Sortable DataGrid Header, Cell, and Row Styles -->
+        <!-- Pixel-Aligned Sortable & Resizable DataGrid Header, Cell, and Row Styles -->
+        <Style x:Key="ColumnHeaderGripperStyle" TargetType="Thumb">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="SizeWE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" Padding="0,6"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ColumnRightHeaderGripperStyle" TargetType="Thumb">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="SizeWE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" Padding="0,7">
+                            <Rectangle x:Name="Divider" Width="1" HorizontalAlignment="Center" Fill="#293548"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Divider" Property="Fill" Value="#38BDF8"/>
+                                <Setter TargetName="Divider" Property="Width" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style TargetType="DataGridColumnHeader">
             <Setter Property="Background" Value="#162032"/>
             <Setter Property="Foreground" Value="#CBD5E1"/>
@@ -331,18 +365,22 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="DataGridColumnHeader">
-                        <Border x:Name="HdrBd" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-                            <DockPanel LastChildFill="True">
-                                <Path x:Name="SortArrow" DockPanel.Dock="Right" Width="8" Height="5" Stretch="Uniform"
-                                      Fill="#38BDF8" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"
-                                      Data="M 0 5 L 4 0 L 8 5 Z"/>
-                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
-                            </DockPanel>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="HdrBd" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}">
+                                <DockPanel LastChildFill="True">
+                                    <Path x:Name="SortArrow" DockPanel.Dock="Right" Width="8" Height="5" Stretch="Uniform"
+                                          Fill="#38BDF8" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed"
+                                          Data="M 0 5 L 4 0 L 8 5 Z"/>
+                                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                </DockPanel>
+                            </Border>
+                            <Thumb x:Name="PART_LeftHeaderGripper" HorizontalAlignment="Left" Style="{StaticResource ColumnHeaderGripperStyle}"/>
+                            <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Style="{StaticResource ColumnRightHeaderGripperStyle}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="HdrBd" Property="Background" Value="#1E293B"/>
@@ -417,6 +455,8 @@
             <Setter Property="RowHeaderWidth" Value="0"/>
             <Setter Property="AutoGenerateColumns" Value="False"/>
             <Setter Property="CanUserSortColumns" Value="True"/>
+            <Setter Property="CanUserResizeColumns" Value="True"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
             <Setter Property="CanUserAddRows" Value="False"/>
             <Setter Property="CanUserResizeRows" Value="False"/>
             <Setter Property="UseLayoutRounding" Value="True"/>

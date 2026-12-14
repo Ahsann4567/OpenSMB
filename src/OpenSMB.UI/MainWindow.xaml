@@ -32,7 +32,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="OpenSMB" FontSize="19" FontWeight="Bold" Foreground="White"/>
                             <Border Background="#1E3A8A" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v1.5.5" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
+                                <TextBlock Text="v1.5.6" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Local Network File Sharing" FontSize="11" Foreground="{StaticResource TextMuted}"/>
@@ -384,7 +384,7 @@
                 </Grid>
 
                 <Border Grid.Row="1" Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
-                    <DataGrid x:Name="SessionsGrid" IsReadOnly="True" SelectionMode="Extended"
+                    <DataGrid x:Name="SessionsGrid" IsReadOnly="True" SelectionMode="Extended" CanUserResizeColumns="True"
                               MouseDoubleClick="SessionsGrid_MouseDoubleClick"
                               PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown"
                               ContextMenuOpening="DataGrid_ContextMenuOpening">
@@ -394,6 +394,8 @@
                                 <Separator/>
                                 <MenuItem Header="Disconnect" Click="DisconnectClientBtn_Click"/>
                                 <MenuItem Header="Block" Click="DisconnectBlockClientBtn_Click" Tag="Danger"/>
+                                <Separator/>
+                                <MenuItem Header="Reset Column Widths" Click="ResetGridColumnsBtn_Click" Tag="SessionsGrid"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -453,7 +455,8 @@
 
                 <!-- Shares Grid -->
                 <Border Grid.Row="2" Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
-                    <DataGrid x:Name="SharesGrid" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="SharesGrid_MouseDoubleClick"
+                    <DataGrid x:Name="SharesGrid" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
+                              MouseDoubleClick="SharesGrid_MouseDoubleClick"
                               PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown"
                               ContextMenuOpening="DataGrid_ContextMenuOpening">
                         <DataGrid.ContextMenu>
@@ -465,14 +468,16 @@
                                 <Separator/>
                                 <MenuItem Header="Enable / Disable" Click="ToggleShareBtn_Click"/>
                                 <MenuItem Header="Remove Share" Click="RemoveShareBtn_Click" Tag="Danger"/>
+                                <Separator/>
+                                <MenuItem Header="Reset Column Widths" Click="ResetGridColumnsBtn_Click" Tag="SharesGrid"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Share Name" Binding="{Binding Name}" SortMemberPath="Name" Width="150"/>
-                            <DataGridTextColumn Header="Folder Path" Binding="{Binding LocalPath}" SortMemberPath="LocalPath" Width="*"/>
-                            <DataGridTextColumn Header="Who Can Access" Binding="{Binding SummaryAccess}" SortMemberPath="SummaryAccess" Width="205"/>
-                            <DataGridTextColumn Header="Drive Free" Binding="{Binding DriveFreeDisplay}" SortMemberPath="DriveFreeDisplay" Width="115"/>
-                            <DataGridTemplateColumn Header="Active" SortMemberPath="IsEnabled" Width="76">
+                            <DataGridTextColumn Header="Share Name" Binding="{Binding Name}" SortMemberPath="Name" Width="150" MinWidth="90"/>
+                            <DataGridTextColumn Header="Folder Path" Binding="{Binding LocalPath}" SortMemberPath="LocalPath" Width="*" MinWidth="140"/>
+                            <DataGridTextColumn Header="Who Can Access" Binding="{Binding SummaryAccess}" SortMemberPath="SummaryAccess" Width="205" MinWidth="110"/>
+                            <DataGridTextColumn Header="Drive Free" Binding="{Binding DriveFreeDisplay}" SortMemberPath="DriveFreeDisplay" Width="115" MinWidth="85"/>
+                            <DataGridTemplateColumn Header="Active" SortMemberPath="IsEnabled" Width="76" MinWidth="65">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsEnabled, Mode=OneWay}"
@@ -484,7 +489,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="" Width="52">
+                            <DataGridTemplateColumn Header="" Width="52" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Style="{StaticResource RowDeleteIconBtnStyle}"
@@ -517,9 +522,7 @@
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="210"/>
-                        <ColumnDefinition Width="10"/>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="220"/>
                         <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
@@ -529,13 +532,13 @@
                     </StackPanel>
                     <TextBox x:Name="UsersSearchBox" Grid.Column="1" Height="36" VerticalAlignment="Center"
                              Tag="Search here..." ToolTip="Search users by username or full name" TextChanged="UsersSearchBox_TextChanged"/>
-                    <Button x:Name="ImportWindowsUsersBtn" Grid.Column="3" Content="Import Windows Users..." Click="ImportWindowsUsersBtn_Click" Style="{StaticResource SecondaryBtn}" Height="36" VerticalAlignment="Center"/>
-                    <Button Grid.Column="5" Content="+ Add User..." Click="AddUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Height="36" VerticalAlignment="Center"/>
+                    <Button Grid.Column="3" Content="+ Add User..." Click="AddUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Height="36" VerticalAlignment="Center"/>
                 </Grid>
 
                 <!-- Users Grid -->
                 <Border Grid.Row="1" Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
-                    <DataGrid x:Name="UsersGrid" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="UsersGrid_MouseDoubleClick"
+                    <DataGrid x:Name="UsersGrid" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
+                              MouseDoubleClick="UsersGrid_MouseDoubleClick"
                               PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown"
                               ContextMenuOpening="DataGrid_ContextMenuOpening">
                         <DataGrid.ContextMenu>
@@ -544,14 +547,16 @@
                                 <MenuItem Header="Enable / Disable" Click="ToggleUserBtn_Click"/>
                                 <Separator/>
                                 <MenuItem Header="Remove User" Click="RemoveUserBtn_Click" Tag="Danger"/>
+                                <Separator/>
+                                <MenuItem Header="Reset Column Widths" Click="ResetGridColumnsBtn_Click" Tag="UsersGrid"/>
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" SortMemberPath="Username" Width="180"/>
-                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" SortMemberPath="FullName" Width="*"/>
-                            <DataGridTextColumn Header="Account Type" Binding="{Binding AuthTypeDisplay}" SortMemberPath="AuthTypeDisplay" Width="150"/>
-                            <DataGridTextColumn Header="Credentials" Binding="{Binding PasswordDisplay}" SortMemberPath="PasswordDisplay" Width="165"/>
-                            <DataGridTemplateColumn Header="Active" SortMemberPath="IsEnabled" Width="80">
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" SortMemberPath="Username" Width="180" MinWidth="95"/>
+                            <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" SortMemberPath="FullName" Width="*" MinWidth="110"/>
+                            <DataGridTextColumn Header="Account Type" Binding="{Binding AuthTypeDisplay}" SortMemberPath="AuthTypeDisplay" Width="150" MinWidth="105"/>
+                            <DataGridTextColumn Header="Credentials" Binding="{Binding PasswordDisplay}" SortMemberPath="PasswordDisplay" Width="165" MinWidth="110"/>
+                            <DataGridTemplateColumn Header="Active" SortMemberPath="IsEnabled" Width="80" MinWidth="65">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsEnabled, Mode=OneWay}"
@@ -563,7 +568,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="" Width="52">
+                            <DataGridTemplateColumn Header="" Width="52" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Style="{StaticResource RowDeleteIconBtnStyle}"
@@ -578,6 +583,7 @@
 
                 <!-- User Action Bar -->
                 <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,0,0">
+                    <Button x:Name="ImportWindowsUsersBtn" Content="Import Windows Users..." Click="ImportWindowsUsersBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,4"/>
                     <Button Content="Edit / Reset Password..." Click="EditUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Margin="0,0,0,4"/>
                 </WrapPanel>
             </Grid>
@@ -1002,7 +1008,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Text="OpenSMB" FontSize="24" FontWeight="Bold" Foreground="White"/>
                                     <Border Background="#1D4ED8" CornerRadius="6" Padding="9,3" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.5" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.6" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="Turn any Windows 10 or 11 PC into a fast, manageable local NAS — unlimited SMB2/SMB3 sharing beyond the 20-user cap" FontSize="14" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,0,0,10"/>

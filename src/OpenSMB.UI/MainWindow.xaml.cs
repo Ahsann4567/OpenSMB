@@ -27,7 +27,7 @@ namespace OpenSMB.UI;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "v1.5.5";
+    private const string AppVersion = "v1.5.6";
     private const string GitHubRepoUrl = "https://github.com/yeasir19/OpenSMB";
     private const string GitHubReleasesUrl = "https://github.com/yeasir19/OpenSMB/releases";
     private const string GitHubIssuesUrl = "https://github.com/yeasir19/OpenSMB/issues";
@@ -99,6 +99,10 @@ public partial class MainWindow : Window
     private readonly PipeControlClient _pipe = new();
     private readonly GitHubUpdaterService _updater = new();
     private readonly DispatcherTimer _pollTimer;
+    private readonly DispatcherTimer _layoutSaveTimer;
+    private readonly Dictionary<string, List<ColumnWidthPref>> _defaultGridWidths = new(StringComparer.Ordinal);
+    private bool _layoutReady;
+    private WindowState _preferredWindowState = WindowState.Normal;
 
     private WinForms.NotifyIcon? _trayIcon;
     private bool _allowExit;
@@ -155,6 +159,8 @@ public partial class MainWindow : Window
         }
 
         EnsureDefaultWindowsStartupPreference();
+        CaptureDefaultGridWidths();
+        RestoreWindowAndGridPreferences();
         UpdateAboutEnvironmentSummary(null);
 
         SessionsGrid.ItemsSource = _sessions;
@@ -171,6 +177,24 @@ public partial class MainWindow : Window
 
         PopulateNetworkOptions();
         InitializeSystemTray();
+
+        _layoutSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _layoutSaveTimer.Tick += (_, _) =>
+        {
+            _layoutSaveTimer.Stop();
+            SaveUiLayoutImmediately();
+        };
+
+        SizeChanged += (_, _) => ScheduleUiLayoutSave();
+        LocationChanged += (_, _) => ScheduleUiLayoutSave();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState != WindowState.Minimized)
+            {
+                _preferredWindowState = WindowState;
+                ScheduleUiLayoutSave();
+            }
+        };
 
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _pollTimer.Tick += async (_, _) =>
@@ -191,6 +215,8 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
+            AttachGridColumnWidthListeners();
+            _layoutReady = true;
             await LoadConfigAsync();
             await RefreshStatusAsync();
             UpdateQuickAccessText();
@@ -343,7 +369,7 @@ public partial class MainWindow : Window
         {
             ShowInTaskbar = true;
             Show();
-            WindowState = WindowState.Normal;
+            WindowState = _preferredWindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
             Activate();
             Topmost = true;
             Topmost = false;
@@ -352,6 +378,9 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
+        _layoutSaveTimer.Stop();
+        SaveUiLayoutImmediately();
+
         if (!_allowExit)
         {
             e.Cancel = true;
@@ -2942,6 +2971,8 @@ public partial class MainWindow : Window
             });
 
             _allowExit = true;
+            _layoutSaveTimer.Stop();
+            SaveUiLayoutImmediately();
             if (_trayIcon is not null)
             {
                 _trayIcon.Visible = false;
@@ -2968,6 +2999,123 @@ public partial class MainWindow : Window
     private void OpenGitHubRepoBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubRepoUrl);
     private void OpenGitHubReleasesBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubReleasesUrl);
     private void OpenGitHubIssuesBtn_Click(object sender, RoutedEventArgs e) => OpenExternalUrl(GitHubIssuesUrl);
+
+    private void CaptureDefaultGridWidths()
+    {
+        foreach (var (key, grid) in GetManagedGrids())
+        {
+            _defaultGridWidths[key] = grid.Columns
+                .Select(c => new ColumnWidthPref(c.Width.Value, c.Width.UnitType))
+                .ToList();
+        }
+    }
+
+    private void RestoreWindowAndGridPreferences()
+    {
+        var savedBounds = UiLayoutPreferences.LoadWindowBounds(
+            MinWidth,
+            MinHeight,
+            SystemParameters.VirtualScreenLeft,
+            SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth,
+            SystemParameters.VirtualScreenHeight);
+
+        if (savedBounds is not null)
+        {
+            Width = savedBounds.Width;
+            Height = savedBounds.Height;
+            if (savedBounds.Left.HasValue && savedBounds.Top.HasValue)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = savedBounds.Left.Value;
+                Top = savedBounds.Top.Value;
+            }
+            if (savedBounds.IsMaximized)
+            {
+                _preferredWindowState = WindowState.Maximized;
+                if (!App.StartMinimized)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+            }
+        }
+
+        foreach (var (key, grid) in GetManagedGrids())
+        {
+            UiLayoutPreferences.RestoreGridColumns(key, grid);
+        }
+    }
+
+    private void AttachGridColumnWidthListeners()
+    {
+        var widthDescriptor = DependencyPropertyDescriptor.FromProperty(
+            System.Windows.Controls.DataGridColumn.WidthProperty,
+            typeof(System.Windows.Controls.DataGridColumn));
+        if (widthDescriptor is null) return;
+
+        foreach (var (_, grid) in GetManagedGrids())
+        {
+            foreach (var col in grid.Columns)
+            {
+                widthDescriptor.AddValueChanged(col, (_, _) => ScheduleUiLayoutSave());
+            }
+        }
+    }
+
+    private void ScheduleUiLayoutSave()
+    {
+        if (!_layoutReady) return;
+        _layoutSaveTimer.Stop();
+        _layoutSaveTimer.Start();
+    }
+
+    private void SaveUiLayoutImmediately()
+    {
+        if (WindowState != WindowState.Minimized)
+        {
+            UiLayoutPreferences.SaveWindowBounds(this);
+        }
+
+        foreach (var (key, grid) in GetManagedGrids())
+        {
+            UiLayoutPreferences.SaveGridColumns(key, grid);
+        }
+    }
+
+    private void ResetGridColumnsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem item || item.Tag is not string gridKey)
+        {
+            return;
+        }
+
+        var match = GetManagedGrids().FirstOrDefault(x => string.Equals(x.Key, gridKey, StringComparison.Ordinal));
+        if (match.Grid is null || !_defaultGridWidths.TryGetValue(gridKey, out var defaults))
+        {
+            return;
+        }
+
+        _layoutReady = false;
+        try
+        {
+            for (int i = 0; i < match.Grid.Columns.Count && i < defaults.Count; i++)
+            {
+                match.Grid.Columns[i].Width = new System.Windows.Controls.DataGridLength(defaults[i].Value, defaults[i].UnitType);
+            }
+            UiLayoutPreferences.ClearGridColumns(gridKey);
+        }
+        finally
+        {
+            _layoutReady = true;
+        }
+    }
+
+    private IEnumerable<(string Key, System.Windows.Controls.DataGrid Grid)> GetManagedGrids()
+    {
+        yield return ("SessionsGrid", SessionsGrid);
+        yield return ("SharesGrid", SharesGrid);
+        yield return ("UsersGrid", UsersGrid);
+    }
 
     private async void DonateComingSoonBtn_Click(object sender, RoutedEventArgs e) =>
         await ShowInfoAsync(

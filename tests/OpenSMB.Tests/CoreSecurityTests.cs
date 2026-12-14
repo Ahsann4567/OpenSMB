@@ -267,7 +267,15 @@ public sealed class CoreSecurityTests : IDisposable
         Assert.Equal("Windows Credentials", saved.Users[0].PasswordDisplay);
         Assert.Contains("winuser", saved.Shares[0].ReadWriteUsers);
 
-        var clientView = ConfigStore.SanitizeForClient(saved);
+        var reloadedFromDisk = new ConfigStore(path).LoadOrCreateDefault();
+        Assert.Single(reloadedFromDisk.Users);
+        Assert.True(reloadedFromDisk.Users[0].UseWindowsAuth);
+        Assert.False(reloadedFromDisk.Users[0].HasPassword);
+        Assert.True(reloadedFromDisk.Users[0].CanAuthenticate);
+        Assert.Equal("Windows Account", reloadedFromDisk.Users[0].AuthTypeDisplay);
+        Assert.Equal("Windows Credentials", reloadedFromDisk.Users[0].PasswordDisplay);
+
+        var clientView = ConfigStore.SanitizeForClient(reloadedFromDisk);
         Assert.True(clientView.Users[0].UseWindowsAuth);
         Assert.False(clientView.Users[0].HasPassword);
         Assert.True(clientView.Users[0].CanAuthenticate);

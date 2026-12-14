@@ -2,6 +2,19 @@
 
 All notable changes to **OpenSMB** are documented in this file.
 
+## [v1.5.6] - 2026-12-14
+
+### Fixed
+- **Windows Account Persistence (`UseWindowsAuth`):**
+  - Fixed `ConfigStore.WriteSecuredFile` omitting `UseWindowsAuth` when writing `config.json` to disk, which previously caused imported Windows accounts to reload as `OpenSMB Account` with `Credentials: Not Set` immediately after saving or restarting.
+  - Added disk reload verification (`new ConfigStore(path).LoadOrCreateDefault()`) in `CoreSecurityTests`.
+
+### Added
+- **Resizable Table Columns & Persistent Layout (`UiLayoutPreferences`):**
+  - Enabled interactive column resizing with visible hoverable column dividers (`PART_LeftHeaderGripper` / `PART_RightHeaderGripper`) and horizontal scrolling across **Connected Devices (`SessionsGrid`)**, **Shared Folders (`SharesGrid`)**, and **Users & Access (`UsersGrid`)**, plus a **Reset Column Widths** right-click option.
+  - Saved resized column widths and main window size/position/maximized state per Windows user (`HKCU\Software\OpenSMB`), preserving layout across tray hides, restarts, and updates (with off-screen bounds clamping).
+  - Moved **Import Windows Users...** to the bottom action bar on the **Users & Access** page.
+
 ## [v1.5.5] - 2026-12-14
 
 ### Fixed
