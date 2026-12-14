@@ -37,6 +37,7 @@ public static class ConfigBackupService
         var portable = new AppConfig
         {
             Server = decryptedConfig.Server,
+            Groups = decryptedConfig.Groups ?? new List<GroupConfig>(),
             Shares = decryptedConfig.Shares,
             Users = decryptedConfig.Users.Select(u => new UserConfig
             {

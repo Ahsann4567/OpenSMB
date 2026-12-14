@@ -82,7 +82,19 @@ public sealed class ConfigStore
                 config.Server.IpFilterMode = config.Server.EnableIpFilter ? IpFilterModes.Hybrid : IpFilterModes.Disabled;
             }
             config.Users ??= new List<UserConfig>();
+            config.Groups ??= new List<GroupConfig>();
             config.Shares ??= new List<ShareConfig>();
+            foreach (var group in config.Groups)
+            {
+                group.Members ??= new List<string>();
+            }
+            foreach (var share in config.Shares)
+            {
+                share.ReadOnlyUsers ??= new List<string>();
+                share.ReadWriteUsers ??= new List<string>();
+                share.ReadOnlyGroups ??= new List<string>();
+                share.ReadWriteGroups ??= new List<string>();
+            }
             config.Server.Port = FixedSmbPort;
             config.Server.MinFreeDiskGb = Math.Max(0, config.Server.MinFreeDiskGb);
             if (config.Server.AutoBanMaxAttempts <= 0) config.Server.AutoBanMaxAttempts = 5;
@@ -173,6 +185,7 @@ public sealed class ConfigStore
                     AutoBanDurationMinutes = Math.Clamp(incomingConfig.Server?.AutoBanDurationMinutes ?? 15, 1, 1440)
                 },
                 Users = new List<UserConfig>(),
+                Groups = new List<GroupConfig>(),
                 Shares = new List<ShareConfig>()
             };
 
@@ -222,6 +235,33 @@ public sealed class ConfigStore
                 .Select(u => u.Username)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            // Normalize groups: unique names, members pruned to existing accounts
+            // (so deleting a user automatically cleans up their memberships).
+            var seenGroupNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in incomingConfig.Groups ?? Enumerable.Empty<GroupConfig>())
+            {
+                var groupName = (g.Name ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(groupName) || !seenGroupNames.Add(groupName))
+                {
+                    continue;
+                }
+
+                normalized.Groups.Add(new GroupConfig
+                {
+                    Name = groupName,
+                    Description = (g.Description ?? string.Empty).Trim(),
+                    Members = (g.Members ?? new List<string>())
+                        .Where(x => !string.IsNullOrWhiteSpace(x) && validUsernames.Contains(x.Trim()))
+                        .Select(x => x.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList()
+                });
+            }
+
+            var validGroupNames = normalized.Groups
+                .Select(g => g.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             foreach (var s in incomingConfig.Shares ?? Enumerable.Empty<ShareConfig>())
             {
                 var name = (s.Name ?? string.Empty).Trim();
@@ -242,6 +282,16 @@ public sealed class ConfigStore
                         .ToList(),
                     ReadWriteUsers = (s.ReadWriteUsers ?? new List<string>())
                         .Where(x => !string.IsNullOrWhiteSpace(x) && validUsernames.Contains(x.Trim()))
+                        .Select(x => x.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+                    ReadOnlyGroups = (s.ReadOnlyGroups ?? new List<string>())
+                        .Where(x => !string.IsNullOrWhiteSpace(x) && validGroupNames.Contains(x.Trim()))
+                        .Select(x => x.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+                    ReadWriteGroups = (s.ReadWriteGroups ?? new List<string>())
+                        .Where(x => !string.IsNullOrWhiteSpace(x) && validGroupNames.Contains(x.Trim()))
                         .Select(x => x.Trim())
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToList(),
@@ -291,12 +341,20 @@ public sealed class ConfigStore
                 UseWindowsAuth = u.UseWindowsAuth,
                 IsEnabled = u.IsEnabled
             }).ToList(),
+            Groups = (source.Groups ?? new List<GroupConfig>()).Select(g => new GroupConfig
+            {
+                Name = g.Name,
+                Description = g.Description,
+                Members = new List<string>(g.Members ?? new List<string>())
+            }).ToList(),
             Shares = source.Shares.Select(s => new ShareConfig
             {
                 Name = s.Name,
                 LocalPath = s.LocalPath,
                 ReadOnlyUsers = new List<string>(s.ReadOnlyUsers),
                 ReadWriteUsers = new List<string>(s.ReadWriteUsers),
+                ReadOnlyGroups = new List<string>(s.ReadOnlyGroups ?? new List<string>()),
+                ReadWriteGroups = new List<string>(s.ReadWriteGroups ?? new List<string>()),
                 AllowAllAuthenticatedRead = s.AllowAllAuthenticatedRead,
                 AllowAllAuthenticatedWrite = s.AllowAllAuthenticatedWrite,
                 IsEnabled = s.IsEnabled
@@ -366,6 +424,7 @@ public sealed class ConfigStore
                 UseWindowsAuth = u.UseWindowsAuth,
                 IsEnabled = u.IsEnabled
             }).ToList(),
+            Groups = inMemoryConfig.Groups ?? new List<GroupConfig>(),
             Shares = inMemoryConfig.Shares
         };
 

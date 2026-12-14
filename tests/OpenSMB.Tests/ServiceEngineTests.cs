@@ -57,6 +57,29 @@ public sealed class ServiceEngineTests : IDisposable
     }
 
     [Fact]
+    public void EvaluateAccess_AppliesGroupPermissionsToMembers()
+    {
+        var groups = new[]
+        {
+            new GroupConfig { Name = "Editors", Members = { "alice" } },
+            new GroupConfig { Name = "Viewers", Members = { "carol" } }
+        };
+        var share = new ShareConfig
+        {
+            Name = "Projects",
+            AllowAllAuthenticatedRead = false,
+            AllowAllAuthenticatedWrite = false,
+            ReadWriteGroups = { "Editors" },
+            ReadOnlyGroups = { "Viewers" }
+        };
+
+        Assert.True(OpenSmbServerEngine.EvaluateAccess(share, "alice", FileAccess.Write, groups));
+        Assert.True(OpenSmbServerEngine.EvaluateAccess(share, "carol", FileAccess.Read, groups));
+        Assert.False(OpenSmbServerEngine.EvaluateAccess(share, "carol", FileAccess.Write, groups));
+        Assert.False(OpenSmbServerEngine.EvaluateAccess(share, "stranger", FileAccess.Read, groups));
+    }
+
+    [Fact]
     public void Engine_RefusesStartWithoutUsers()
     {
         var store = new ConfigStore(Path.Combine(_tempDir, "config.json"));

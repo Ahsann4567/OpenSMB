@@ -6,6 +6,7 @@ public sealed class AppConfig
 {
     public ServerSettings Server { get; set; } = new();
     public List<UserConfig> Users { get; set; } = new();
+    public List<GroupConfig> Groups { get; set; } = new();
     public List<ShareConfig> Shares { get; set; } = new();
 }
 
@@ -68,12 +69,35 @@ public sealed class UserConfig
     public bool CanAuthenticate => IsEnabled && (UseWindowsAuth || HasPassword || !string.IsNullOrEmpty(Password));
 }
 
+/// <summary>
+/// A named team of user accounts (local OpenSMB and/or imported Windows accounts),
+/// modelled after Windows local groups: folder permissions can be granted to the
+/// group once and then apply to every member. Membership is stored as usernames;
+/// deleting a group never deletes its member accounts.
+/// </summary>
+public sealed class GroupConfig
+{
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public List<string> Members { get; set; } = new();
+
+    [JsonIgnore]
+    public int MemberCount => Members?.Count ?? 0;
+
+    [JsonIgnore]
+    public string MembersDisplay => Members is { Count: > 0 }
+        ? string.Join(", ", Members)
+        : "(no members)";
+}
+
 public sealed class ShareConfig
 {
     public string Name { get; set; } = string.Empty;
     public string LocalPath { get; set; } = string.Empty;
     public List<string> ReadOnlyUsers { get; set; } = new();
     public List<string> ReadWriteUsers { get; set; } = new();
+    public List<string> ReadOnlyGroups { get; set; } = new();
+    public List<string> ReadWriteGroups { get; set; } = new();
     public bool AllowAllAuthenticatedRead { get; set; } = true;
     public bool AllowAllAuthenticatedWrite { get; set; } = false;
     public bool IsEnabled { get; set; } = true;
@@ -83,6 +107,9 @@ public sealed class ShareConfig
     {
         get
         {
+            int readCount = (ReadOnlyUsers?.Count ?? 0) + (ReadOnlyGroups?.Count ?? 0);
+            int readWriteCount = (ReadWriteUsers?.Count ?? 0) + (ReadWriteGroups?.Count ?? 0);
+
             if (AllowAllAuthenticatedWrite)
             {
                 return "All Users (Read/Write)";
@@ -90,12 +117,12 @@ public sealed class ShareConfig
 
             if (AllowAllAuthenticatedRead)
             {
-                return ReadWriteUsers.Count > 0
-                    ? $"All Users (Read) + {ReadWriteUsers.Count} RW"
+                return readWriteCount > 0
+                    ? $"All Users (Read) + {readWriteCount} RW"
                     : "All Users (Read-Only)";
             }
 
-            return $"Custom (R:{ReadOnlyUsers.Count} / RW:{ReadWriteUsers.Count})";
+            return $"Custom (R:{readCount} / RW:{readWriteCount})";
         }
     }
 

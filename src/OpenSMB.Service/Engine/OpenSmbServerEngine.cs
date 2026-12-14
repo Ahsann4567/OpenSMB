@@ -765,7 +765,8 @@ public sealed class OpenSmbServerEngine : IDisposable
         {
             var latestShare = _currentConfig.Shares.FirstOrDefault(
                 s => s.IsEnabled && string.Equals(s.Name.Trim(), shareName, StringComparison.OrdinalIgnoreCase));
-            args.Allow = latestShare is not null && EvaluateAccess(latestShare, args.UserName, args.RequestedAccess);
+            args.Allow = latestShare is not null &&
+                         EvaluateAccess(latestShare, args.UserName, args.RequestedAccess, _currentConfig.Groups);
         };
 
         return share;
@@ -782,27 +783,24 @@ public sealed class OpenSmbServerEngine : IDisposable
         return normalizedPath;
     }
 
-    public static bool EvaluateAccess(ShareConfig share, string userName, FileAccess requestedAccess)
-    {
-        if (string.IsNullOrWhiteSpace(userName))
-        {
-            return false;
-        }
+    public static bool EvaluateAccess(ShareConfig share, string userName, FileAccess requestedAccess) =>
+        EvaluateAccess(share, userName, requestedAccess, groups: null);
 
-        bool isReadWriteUser = share.ReadWriteUsers.Any(
-            u => string.Equals(u, userName, StringComparison.OrdinalIgnoreCase));
-        bool isReadOnlyUser = share.ReadOnlyUsers.Any(
-            u => string.Equals(u, userName, StringComparison.OrdinalIgnoreCase));
-
-        bool needsWrite = requestedAccess.HasFlag(FileAccess.Write);
-
-        if (needsWrite)
-        {
-            return share.AllowAllAuthenticatedWrite || isReadWriteUser;
-        }
-
-        return share.AllowAllAuthenticatedRead || share.AllowAllAuthenticatedWrite || isReadOnlyUser || isReadWriteUser;
-    }
+    /// <summary>
+    /// Effective access combines direct per-user grants with grants made to
+    /// groups the user belongs to (Windows-style allow union; see
+    /// <see cref="ShareAccessEvaluator"/> for the exact rule).
+    /// </summary>
+    public static bool EvaluateAccess(
+        ShareConfig share,
+        string userName,
+        FileAccess requestedAccess,
+        IEnumerable<GroupConfig>? groups) =>
+        ShareAccessEvaluator.IsAccessAllowed(
+            share,
+            userName,
+            groups,
+            needsWrite: requestedAccess.HasFlag(FileAccess.Write));
 
     public void Dispose()
     {

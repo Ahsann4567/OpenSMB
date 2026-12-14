@@ -134,6 +134,67 @@ public sealed class CoreSecurityTests : IDisposable
     }
 
     [Fact]
+    public void ConfigStore_PersistsGroups_AndPrunesStaleMembersAndGroupGrants()
+    {
+        var store = new ConfigStore(Path.Combine(_tempDir, "config.json"));
+        var cfg = store.LoadOrCreateDefault();
+
+        cfg.Users.Add(new UserConfig { Username = "alice", Password = "Password!1", IsEnabled = true });
+        cfg.Users.Add(new UserConfig { Username = "winuser", UseWindowsAuth = true, IsEnabled = true });
+        cfg.Groups.Add(new GroupConfig
+        {
+            Name = "Editors",
+            Description = "Content team",
+            Members = { "alice", "winuser", "deleted_user" }
+        });
+        cfg.Groups.Add(new GroupConfig { Name = "editors", Members = { "alice" } }); // duplicate name, dropped
+        cfg.Shares.Add(new ShareConfig
+        {
+            Name = "Team",
+            LocalPath = Path.Combine(_tempDir, "Team"),
+            ReadWriteGroups = { "Editors", "GhostGroup" },
+            ReadOnlyGroups = { "Editors" },
+            AllowAllAuthenticatedRead = false
+        });
+
+        var saved = store.Save(cfg);
+
+        var group = Assert.Single(saved.Groups);
+        Assert.Equal("Editors", group.Name);
+        Assert.Equal(new[] { "alice", "winuser" }, group.Members);
+        Assert.Equal(new[] { "Editors" }, saved.Shares[0].ReadWriteGroups);
+        Assert.Equal(new[] { "Editors" }, saved.Shares[0].ReadOnlyGroups);
+
+        // Groups survive a reload and are visible to the sanitized client view
+        var reloaded = new ConfigStore(Path.Combine(_tempDir, "config.json")).LoadOrCreateDefault();
+        Assert.Single(reloaded.Groups);
+        Assert.Equal(2, reloaded.Groups[0].MemberCount);
+
+        var sanitized = ConfigStore.SanitizeForClient(reloaded);
+        Assert.Single(sanitized.Groups);
+        Assert.Equal(new[] { "Editors" }, sanitized.Shares[0].ReadWriteGroups);
+    }
+
+    [Fact]
+    public void ConfigBackupService_RoundTripsGroups()
+    {
+        var cfg = new AppConfig
+        {
+            Users = { new UserConfig { Username = "alice", Password = "BackupUser!99", IsEnabled = true } },
+            Groups = { new GroupConfig { Name = "Editors", Description = "Content team", Members = { "alice" } } },
+            Shares = { new ShareConfig { Name = "Work", LocalPath = @"D:\Work", ReadWriteGroups = { "Editors" } } }
+        };
+
+        var backupJson = ConfigBackupService.ExportToJson(cfg, "StrongPass!2026");
+        var restored = ConfigBackupService.ImportFromJson(backupJson, "StrongPass!2026");
+
+        var group = Assert.Single(restored.Groups);
+        Assert.Equal("Editors", group.Name);
+        Assert.Equal(new[] { "alice" }, group.Members);
+        Assert.Equal(new[] { "Editors" }, restored.Shares[0].ReadWriteGroups);
+    }
+
+    [Fact]
     public void IpFilterEvaluator_HybridAllowAndBlockRules_BlockTakesPrecedence()
     {
         var allowed = new[] { "192.168.1.0/24" };
