@@ -96,6 +96,25 @@ public partial class MainWindow : Window
         public SolidColorBrush AccessFg { get; init; } = new(System.Windows.Media.Color.FromRgb(110, 231, 183));
     }
 
+    public sealed class OpenFileRow
+    {
+        public string Key { get; init; } = string.Empty;
+        public string Username { get; init; } = string.Empty;
+        public string MachineName { get; init; } = string.Empty;
+        public string ClientEndPoint { get; init; } = string.Empty;
+        public string ShareName { get; init; } = string.Empty;
+        public string DisplayPath { get; init; } = string.Empty;
+        public string RelativePath { get; init; } = string.Empty;
+        public string Access { get; init; } = "Read";
+        public int HandleCount { get; init; }
+        public bool IsOpen { get; init; }
+        public string StateLabel => IsOpen ? "OPEN" : "RECENT";
+        public DateTimeOffset FirstOpenedUtc { get; init; }
+        public DateTimeOffset LastAccessedUtc { get; init; }
+        public string OpenSinceLabel => FirstOpenedUtc.ToLocalTime().ToString("HH:mm:ss");
+        public string LastActivityLabel => LastAccessedUtc.ToLocalTime().ToString("HH:mm:ss");
+    }
+
     private readonly PipeControlClient _pipe = new();
     private readonly GitHubUpdaterService _updater = new();
     private readonly DispatcherTimer _pollTimer;
@@ -129,6 +148,7 @@ public partial class MainWindow : Window
     private bool _backupPassRequireConfirm;
 
     private readonly ObservableCollection<ActiveSessionDto> _sessions = new();
+    private readonly ObservableCollection<OpenFileRow> _openFiles = new();
     private readonly ObservableCollection<ShareConfig> _shares = new();
     private readonly ObservableCollection<UserConfig> _users = new();
     private readonly ObservableCollection<ImportWindowsUserRow> _importWindowsRows = new();
@@ -164,6 +184,7 @@ public partial class MainWindow : Window
         UpdateAboutEnvironmentSummary(null);
 
         SessionsGrid.ItemsSource = _sessions;
+        OpenFilesGrid.ItemsSource = _openFiles;
         SharesGrid.ItemsSource = _shares;
         UsersGrid.ItemsSource = _users;
         ImportWindowsGrid.ItemsSource = _importWindowsRows;
@@ -171,6 +192,7 @@ public partial class MainWindow : Window
         SessionFilesList.ItemsSource = _sessionDetailFiles;
         AutoBannedIpsList.ItemsSource = _autoBannedIps;
 
+        CollectionViewSource.GetDefaultView(_openFiles).Filter = FilterOpenFileItem;
         CollectionViewSource.GetDefaultView(_shares).Filter = FilterShareItem;
         CollectionViewSource.GetDefaultView(_users).Filter = FilterUserItem;
         CollectionViewSource.GetDefaultView(_importWindowsRows).Filter = FilterImportWinItem;
@@ -576,6 +598,7 @@ public partial class MainWindow : Window
 
         PageDashboard.Visibility = Visibility.Collapsed;
         PageSessions.Visibility = Visibility.Collapsed;
+        PageOpenFiles.Visibility = Visibility.Collapsed;
         PageShares.Visibility = Visibility.Collapsed;
         PageUsers.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Collapsed;
@@ -592,7 +615,7 @@ public partial class MainWindow : Window
         };
         activePage.BeginAnimation(OpacityProperty, fade);
 
-        foreach (var btn in new[] { NavDashboardBtn, NavSessionsBtn, NavSharesBtn, NavUsersBtn, NavSettingsBtn, NavLogsBtn, NavAboutBtn })
+        foreach (var btn in new[] { NavDashboardBtn, NavSessionsBtn, NavOpenFilesBtn, NavSharesBtn, NavUsersBtn, NavSettingsBtn, NavLogsBtn, NavAboutBtn })
         {
             btn.Tag = null;
         }
@@ -604,6 +627,11 @@ public partial class MainWindow : Window
     private async void NavSessionsBtn_Click(object sender, RoutedEventArgs e)
     {
         ShowPage(PageSessions, NavSessionsBtn);
+        await RefreshStatusAsync();
+    }
+    private async void NavOpenFilesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPage(PageOpenFiles, NavOpenFilesBtn);
         await RefreshStatusAsync();
     }
     private async void NavSharesBtn_Click(object sender, RoutedEventArgs e)
@@ -733,6 +761,9 @@ public partial class MainWindow : Window
             AutoBanAlertBanner.Visibility = Visibility.Collapsed;
             AutoBanListSection.Visibility = Visibility.Collapsed;
             _autoBannedIps.Clear();
+            _openFiles.Clear();
+            NavOpenFilesLabel.Text = "Open Files";
+            OpenFilesEmptyText.Visibility = Visibility.Visible;
             SetupOverlay.Visibility = Visibility.Collapsed;
             ToolsPortDetailText.Text = msg;
             UseOpenSmbPortBtn.IsEnabled = false;
@@ -812,6 +843,7 @@ public partial class MainWindow : Window
             : "Built-in Windows file sharing is already active.";
 
         SyncSessionsFlickerFree(status.ActiveSessions);
+        SyncOpenFilesFlickerFree(status.ActiveSessions);
         SyncAutoBanUi(status.AutoBannedIps ?? new List<AutoBannedIpDto>());
         RefreshOpenSessionDetailsOverlay();
         UpdateAboutEnvironmentSummary(status);
@@ -885,6 +917,148 @@ public partial class MainWindow : Window
             {
                 SessionsGrid.SelectedItems.Add(match);
             }
+        }
+    }
+
+    // --- Open Files live monitoring ---
+    // Built from the same per-second status poll as Sessions: the service already
+    // tracks open handles per session (RecentFiles with IsOpen), so no extra IPC
+    // is needed. Rows are flattened across all connected users.
+    private void SyncOpenFilesFlickerFree(List<ActiveSessionDto> sessions)
+    {
+        bool includeClosed = OpenFilesIncludeClosedCheck.IsChecked == true;
+        var latest = BuildOpenFileRows(sessions, includeClosed);
+
+        int openCount = latest.Count(r => r.IsOpen);
+        NavOpenFilesLabel.Text = openCount > 0 ? $"Open Files ({openCount})" : "Open Files";
+        OpenFilesEmptyText.Visibility = latest.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_openFiles.Count == latest.Count)
+        {
+            bool identical = true;
+            for (int i = 0; i < latest.Count; i++)
+            {
+                var a = _openFiles[i];
+                var b = latest[i];
+                if (a.Key != b.Key ||
+                    a.Access != b.Access ||
+                    a.HandleCount != b.HandleCount ||
+                    a.IsOpen != b.IsOpen ||
+                    a.FirstOpenedUtc != b.FirstOpenedUtc ||
+                    a.LastAccessedUtc != b.LastAccessedUtc)
+                {
+                    identical = false;
+                    break;
+                }
+            }
+
+            if (identical) return;
+        }
+
+        var selectedKeys = OpenFilesGrid.SelectedItems
+            .OfType<OpenFileRow>()
+            .Select(r => r.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        _openFiles.Clear();
+        foreach (var row in latest)
+        {
+            _openFiles.Add(row);
+        }
+
+        if (selectedKeys.Count > 0)
+        {
+            foreach (var match in _openFiles.Where(r => selectedKeys.Contains(r.Key)))
+            {
+                OpenFilesGrid.SelectedItems.Add(match);
+            }
+        }
+    }
+
+    private static List<OpenFileRow> BuildOpenFileRows(List<ActiveSessionDto> sessions, bool includeClosed)
+    {
+        var rows = new List<OpenFileRow>();
+        foreach (var session in sessions)
+        {
+            foreach (var entry in session.RecentFiles)
+            {
+                if (!entry.IsOpen && !includeClosed)
+                {
+                    continue;
+                }
+
+                var (shareName, relativePath) = SplitSharePath(entry.Path);
+                rows.Add(new OpenFileRow
+                {
+                    Key = $"{session.ClientEndPoint}|{entry.Path.ToUpperInvariant()}|{entry.Access.ToUpperInvariant()}",
+                    Username = session.Username,
+                    MachineName = session.MachineName,
+                    ClientEndPoint = session.ClientEndPoint,
+                    ShareName = shareName,
+                    DisplayPath = entry.Path,
+                    RelativePath = relativePath,
+                    Access = entry.Access,
+                    HandleCount = entry.HandleCount,
+                    IsOpen = entry.IsOpen,
+                    FirstOpenedUtc = entry.FirstOpenedUtc,
+                    LastAccessedUtc = entry.LastAccessedUtc
+                });
+            }
+        }
+
+        return rows
+            .OrderByDescending(r => r.IsOpen)
+            .ThenBy(r => r.Username, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.DisplayPath, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static (string ShareName, string RelativePath) SplitSharePath(string displayPath)
+    {
+        // Display paths look like "\ShareName\folder\file.txt" (or "\ShareName" at the root).
+        var trimmed = (displayPath ?? string.Empty).TrimStart('\\', '/');
+        int separator = trimmed.IndexOf('\\');
+        if (separator < 0)
+        {
+            return (trimmed, "\\");
+        }
+
+        return (trimmed[..separator], "\\" + trimmed[(separator + 1)..]);
+    }
+
+    private void OpenFilesIncludeClosedCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastStatus is not null)
+        {
+            SyncOpenFilesFlickerFree(_lastStatus.ActiveSessions);
+        }
+    }
+
+    private void CopyOpenFilePathBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (OpenFilesGrid.SelectedItem is OpenFileRow row)
+        {
+            Wpf.Clipboard.SetText($@"\\{_selectedHostAddress}{row.DisplayPath}");
+        }
+    }
+
+    private async void DisconnectOpenFileDeviceBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var endpoints = OpenFilesGrid.SelectedItems
+            .OfType<OpenFileRow>()
+            .Select(r => r.ClientEndPoint)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (endpoints.Count == 0)
+        {
+            return;
+        }
+
+        var targets = _sessions
+            .Where(s => endpoints.Contains(s.ClientEndPoint))
+            .ToList();
+        if (targets.Count > 0)
+        {
+            await DisconnectSessionsAsync(targets);
         }
     }
 
@@ -2545,6 +2719,17 @@ public partial class MainWindow : Window
     }
 
     // --- Search, Clean 5-Type Filtering & Startup Helpers ---
+    private bool FilterOpenFileItem(object obj)
+    {
+        if (obj is not OpenFileRow row) return false;
+        var q = OpenFilesSearchBox?.Text.Trim();
+        if (string.IsNullOrEmpty(q)) return true;
+        return row.Username.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               row.MachineName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               row.ClientEndPoint.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               row.DisplayPath.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
     private bool FilterShareItem(object obj)
     {
         if (obj is not ShareConfig share) return false;
@@ -2572,6 +2757,9 @@ public partial class MainWindow : Window
         return row.Username.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                row.FullName.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
+
+    private void OpenFilesSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+        CollectionViewSource.GetDefaultView(_openFiles)?.Refresh();
 
     private void SharesSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
         CollectionViewSource.GetDefaultView(_shares)?.Refresh();
@@ -3219,6 +3407,7 @@ public partial class MainWindow : Window
     private IEnumerable<(string Key, System.Windows.Controls.DataGrid Grid)> GetManagedGrids()
     {
         yield return ("SessionsGrid", SessionsGrid);
+        yield return ("OpenFilesGrid", OpenFilesGrid);
         yield return ("SharesGrid", SharesGrid);
         yield return ("UsersGrid", UsersGrid);
     }

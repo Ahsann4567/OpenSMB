@@ -74,6 +74,15 @@
                             </StackPanel>
                         </Button>
 
+                        <Button x:Name="NavOpenFilesBtn" Click="NavOpenFilesBtn_Click" Style="{StaticResource NavBtn}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="16" Height="16" Stretch="Uniform" Margin="0,0,11,0"/>
+                                <TextBlock x:Name="NavOpenFilesLabel" Text="Open Files" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
                         <TextBlock Text="SHARING" FontSize="10" FontWeight="Bold" Foreground="#64748B" Margin="10,14,0,6"/>
 
                         <Button x:Name="NavSharesBtn" Click="NavSharesBtn_Click" Style="{StaticResource NavBtn}">
@@ -408,6 +417,65 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>
+            </Grid>
+
+            <!-- PAGE: OPEN FILES (LIVE MONITORING) -->
+            <Grid x:Name="PageOpenFiles" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="Open Files (Live)" FontSize="24" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="Real-time view of which user is in which folder — updates automatically every second" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <TextBox x:Name="OpenFilesSearchBox" Grid.Column="1" Height="36" VerticalAlignment="Center"
+                             Tag="Search here..." ToolTip="Search by user, device, share or path" TextChanged="OpenFilesSearchBox_TextChanged"/>
+                    <CheckBox x:Name="OpenFilesIncludeClosedCheck" Grid.Column="3" Content="Include recently closed" Foreground="White"
+                              VerticalAlignment="Center" Click="OpenFilesIncludeClosedCheck_Click"
+                              ToolTip="Also show files that were opened recently but are already closed"/>
+                </Grid>
+
+                <Border Grid.Row="1" Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
+                    <DataGrid x:Name="OpenFilesGrid" IsReadOnly="True" SelectionMode="Extended" CanUserResizeColumns="True"
+                              PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown"
+                              ContextMenuOpening="DataGrid_ContextMenuOpening">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Copy Path" Click="CopyOpenFilePathBtn_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Disconnect Device" Click="DisconnectOpenFileDeviceBtn_Click"/>
+                                <Separator/>
+                                <MenuItem Header="Reset Column Widths" Click="ResetGridColumnsBtn_Click" Tag="OpenFilesGrid"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" SortMemberPath="Username" Width="0.95*" MinWidth="90"/>
+                            <DataGridTextColumn Header="Device Name" Binding="{Binding MachineName}" SortMemberPath="MachineName" Width="1.05*" MinWidth="100"/>
+                            <DataGridTextColumn Header="IP Address" Binding="{Binding ClientEndPoint}" SortMemberPath="ClientEndPoint" Width="1.15*" MinWidth="120"/>
+                            <DataGridTextColumn Header="Share" Binding="{Binding ShareName}" SortMemberPath="ShareName" Width="0.85*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Folder / File Path" Binding="{Binding RelativePath}" SortMemberPath="DisplayPath" Width="2.2*" MinWidth="180"/>
+                            <DataGridTextColumn Header="Access" Binding="{Binding Access}" SortMemberPath="Access" Width="0.8*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Handles" Binding="{Binding HandleCount}" SortMemberPath="HandleCount" Width="0.65*" MinWidth="65"/>
+                            <DataGridTextColumn Header="State" Binding="{Binding StateLabel}" SortMemberPath="IsOpen" Width="0.7*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Open Since" Binding="{Binding OpenSinceLabel}" SortMemberPath="FirstOpenedUtc" Width="0.85*" MinWidth="85"/>
+                            <DataGridTextColumn Header="Last Activity" Binding="{Binding LastActivityLabel}" SortMemberPath="LastAccessedUtc" Width="0.9*" MinWidth="90"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+
+                <TextBlock x:Name="OpenFilesEmptyText" Grid.Row="2" Visibility="Collapsed"
+                           Text="No files are open right now. When a connected user opens a folder or file, it will appear here live."
+                           FontSize="13" Foreground="{StaticResource TextMuted}" Margin="2,12,0,0" TextWrapping="Wrap"/>
             </Grid>
 
             <!-- PAGE 3: SHARED FOLDERS -->
