@@ -1829,6 +1829,12 @@ public partial class MainWindow : Window
 
     private async void EditUserModalBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (UsersGrid.SelectedItems.Count > 1)
+        {
+            await ShowInfoAsync("Edit User", "Select a single user to edit.");
+            return;
+        }
+
         if (UsersGrid.SelectedItem is not UserConfig selected)
         {
             await ShowInfoAsync("Edit User", "Select a user first.");
@@ -2087,8 +2093,38 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UsersGrid_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        UpdateUserSelectionUi();
+
+    private void UpdateUserSelectionUi()
+    {
+        int selectedCount = UsersGrid.SelectedItems.Count;
+        RemoveSelectedUsersBtn.IsEnabled = selectedCount > 0;
+        RemoveSelectedUsersBtn.Content = selectedCount > 1
+            ? $"Remove Selected ({selectedCount})"
+            : "Remove Selected";
+
+        // x:Name inside a ContextMenu lives in a separate namescope and stays null,
+        // so resolve the (only) Danger item of the Users grid menu by its Tag.
+        var removeMenuItem = UsersGrid.ContextMenu?.Items
+            .OfType<System.Windows.Controls.MenuItem>()
+            .FirstOrDefault(m => string.Equals(m.Tag as string, "Danger", StringComparison.Ordinal));
+        if (removeMenuItem is not null)
+        {
+            removeMenuItem.Header = selectedCount > 1
+                ? $"Remove {selectedCount} Users"
+                : "Remove User";
+        }
+    }
+
     private async void ToggleUserBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (UsersGrid.SelectedItems.Count > 1)
+        {
+            await ShowInfoAsync("Enable / Disable", "Select a single user to enable or disable.");
+            return;
+        }
+
         if (UsersGrid.SelectedItem is UserConfig selected)
         {
             selected.IsEnabled = !selected.IsEnabled;
@@ -2098,35 +2134,86 @@ public partial class MainWindow : Window
 
     private async void RemoveUserBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (UsersGrid.SelectedItem is UserConfig selected)
+        var selected = UsersGrid.SelectedItems.OfType<UserConfig>().ToList();
+        if (selected.Count > 0)
         {
-            await RemoveUserAsync(selected);
+            await RemoveUsersAsync(selected);
         }
     }
 
-    private async Task RemoveUserAsync(UserConfig user)
+    private async void RemoveSelectedUsersBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_users.Count <= 1)
+        var selected = UsersGrid.SelectedItems.OfType<UserConfig>().ToList();
+        if (selected.Count > 0)
         {
-            if (!await ShowConfirmAsync("Remove Last User", "Removing the last user will stop file sharing and return to the Welcome setup screen.\n\nContinue?", "Remove"))
-            {
-                return;
-            }
+            await RemoveUsersAsync(selected);
         }
-        else if (!await ShowConfirmAsync("Remove User", $"Remove user '{user.Username}'?", "Remove"))
+    }
+
+    private Task RemoveUserAsync(UserConfig user) => RemoveUsersAsync(new[] { user });
+
+    private async Task RemoveUsersAsync(IReadOnlyList<UserConfig> usersToRemove)
+    {
+        if (usersToRemove.Count == 0)
         {
             return;
         }
 
-        // Clean stale user references from all shares before saving
-        foreach (var share in _shares)
+        bool removingAllUsers = usersToRemove.Count >= _users.Count;
+        if (removingAllUsers)
         {
-            share.ReadOnlyUsers.RemoveAll(u => string.Equals(u, user.Username, StringComparison.OrdinalIgnoreCase));
-            share.ReadWriteUsers.RemoveAll(u => string.Equals(u, user.Username, StringComparison.OrdinalIgnoreCase));
+            string title = usersToRemove.Count == 1 ? "Remove Last User" : "Remove All Users";
+            string message = usersToRemove.Count == 1
+                ? "Removing the last user will stop file sharing and return to the Welcome setup screen.\n\nContinue?"
+                : $"Removing all {usersToRemove.Count} user accounts will stop file sharing and return to the Welcome setup screen.\n\nContinue?";
+            if (!await ShowConfirmAsync(title, message, "Remove"))
+            {
+                return;
+            }
+        }
+        else if (usersToRemove.Count == 1)
+        {
+            if (!await ShowConfirmAsync("Remove User", $"Remove user '{usersToRemove[0].Username}'?", "Remove"))
+            {
+                return;
+            }
+        }
+        else
+        {
+            var listedNames = string.Join("\n", usersToRemove.Take(10).Select(u => $"• {u.Username}"));
+            if (usersToRemove.Count > 10)
+            {
+                listedNames += $"\n• …and {usersToRemove.Count - 10} more";
+            }
+
+            if (!await ShowConfirmAsync(
+                    "Remove Users",
+                    $"Remove {usersToRemove.Count} user accounts?\n\n{listedNames}\n\nTheir folder permissions will also be removed.",
+                    "Remove"))
+            {
+                return;
+            }
         }
 
-        _users.Remove(user);
+        // Clean stale user references from all shares before saving
+        var removedUsernames = usersToRemove
+            .Select(u => u.Username)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var share in _shares)
+        {
+            share.ReadOnlyUsers.RemoveAll(u => removedUsernames.Contains(u));
+            share.ReadWriteUsers.RemoveAll(u => removedUsernames.Contains(u));
+        }
+
+        foreach (var user in usersToRemove)
+        {
+            _users.Remove(user);
+        }
+
+        // Single save for the whole batch: if it fails, AutoSaveAndApplyAsync
+        // shows the error and reloads the config, restoring the list as-is.
         await AutoSaveAndApplyAsync();
+        UpdateUserSelectionUi();
     }
 
     // --- Server Settings, Port 445 & Encrypted Backup ---

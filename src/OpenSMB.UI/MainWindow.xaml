@@ -528,7 +528,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
                         <TextBlock Text="Users &amp; Access" FontSize="24" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock Text="Add OpenSMB users or import existing Windows accounts — right-click a row or click Active to manage" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="Add OpenSMB users or import existing Windows accounts — Ctrl/Shift-click to select multiple, right-click a row or click Active to manage" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <TextBox x:Name="UsersSearchBox" Grid.Column="1" Height="36" VerticalAlignment="Center"
                              Tag="Search here..." ToolTip="Search users by username or full name" TextChanged="UsersSearchBox_TextChanged"/>
@@ -537,8 +537,9 @@
 
                 <!-- Users Grid -->
                 <Border Grid.Row="1" Background="{StaticResource SurfaceDark}" CornerRadius="10" Padding="14" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
-                    <DataGrid x:Name="UsersGrid" IsReadOnly="True" SelectionMode="Single" CanUserResizeColumns="True"
+                    <DataGrid x:Name="UsersGrid" IsReadOnly="True" SelectionMode="Extended" CanUserResizeColumns="True"
                               MouseDoubleClick="UsersGrid_MouseDoubleClick"
+                              SelectionChanged="UsersGrid_SelectionChanged"
                               PreviewMouseRightButtonDown="DataGrid_PreviewMouseRightButtonDown"
                               ContextMenuOpening="DataGrid_ContextMenuOpening">
                         <DataGrid.ContextMenu>
@@ -583,6 +584,8 @@
 
                 <!-- User Action Bar -->
                 <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,12,0,0">
+                    <Button x:Name="RemoveSelectedUsersBtn" Content="Remove Selected" Click="RemoveSelectedUsersBtn_Click"
+                            Style="{StaticResource PrimaryBtn}" Background="#991B1B" IsEnabled="False" Margin="0,0,8,4"/>
                     <Button x:Name="ImportWindowsUsersBtn" Content="Import Windows Users..." Click="ImportWindowsUsersBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,0,8,4"/>
                     <Button Content="Edit / Reset Password..." Click="EditUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Margin="0,0,0,4"/>
                 </WrapPanel>
