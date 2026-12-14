@@ -233,4 +233,49 @@ public sealed class CoreSecurityTests : IDisposable
         Assert.Equal(1440, reloaded.Server.AutoBanDurationMinutes);
         Assert.Equal(1000, reloaded.Server.MaxReadMbPerSec);
     }
+
+    [Fact]
+    public void ConfigStore_AndBackup_SupportWindowsAuthUsersWithoutPasswords()
+    {
+        var path = Path.Combine(_tempDir, "config.json");
+        var store = new ConfigStore(path);
+        var cfg = store.LoadOrCreateDefault();
+        cfg.Users.Add(new UserConfig
+        {
+            Username = "winuser",
+            FullName = "Windows User",
+            Password = "IgnoredSecretShouldNotPersist",
+            UseWindowsAuth = true,
+            IsEnabled = true
+        });
+        cfg.Shares.Add(new ShareConfig
+        {
+            Name = "WinShare",
+            LocalPath = _tempDir,
+            AllowAllAuthenticatedRead = false,
+            ReadWriteUsers = { "winuser" }
+        });
+
+        var saved = store.Save(cfg);
+        Assert.Single(saved.Users);
+        Assert.True(saved.Users[0].UseWindowsAuth);
+        Assert.Equal(string.Empty, saved.Users[0].Password);
+        Assert.Equal(string.Empty, saved.Users[0].ProtectedPassword);
+        Assert.False(saved.Users[0].HasPassword);
+        Assert.True(saved.Users[0].CanAuthenticate);
+        Assert.Equal("Windows Account", saved.Users[0].AuthTypeDisplay);
+        Assert.Equal("Windows Credentials", saved.Users[0].PasswordDisplay);
+        Assert.Contains("winuser", saved.Shares[0].ReadWriteUsers);
+
+        var clientView = ConfigStore.SanitizeForClient(saved);
+        Assert.True(clientView.Users[0].UseWindowsAuth);
+        Assert.False(clientView.Users[0].HasPassword);
+        Assert.True(clientView.Users[0].CanAuthenticate);
+
+        var backupJson = ConfigBackupService.ExportToJson(saved, "Pass!2026");
+        var restored = ConfigBackupService.ImportFromJson(backupJson, "Pass!2026");
+        Assert.True(restored.Users[0].UseWindowsAuth);
+        Assert.Equal(string.Empty, restored.Users[0].Password);
+        Assert.False(restored.Users[0].HasPassword);
+    }
 }

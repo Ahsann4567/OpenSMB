@@ -32,7 +32,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="OpenSMB" FontSize="19" FontWeight="Bold" Foreground="White"/>
                             <Border Background="#1E3A8A" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v1.5.2" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
+                                <TextBlock Text="v1.5.3" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Local Network File Sharing" FontSize="11" Foreground="{StaticResource TextMuted}"/>
@@ -517,17 +517,20 @@
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="220"/>
+                        <ColumnDefinition Width="210"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
                         <TextBlock Text="Users &amp; Access" FontSize="24" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock Text="Right-click a row for actions, click Active to toggle, or double-click to edit" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="Add OpenSMB users or import existing Windows accounts — right-click a row or click Active to manage" FontSize="13" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <TextBox x:Name="UsersSearchBox" Grid.Column="1" Height="36" VerticalAlignment="Center"
                              Tag="Search here..." ToolTip="Search users by username or full name" TextChanged="UsersSearchBox_TextChanged"/>
-                    <Button Grid.Column="3" Content="+ Add User..." Click="AddUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Height="36" VerticalAlignment="Center"/>
+                    <Button x:Name="ImportWindowsUsersBtn" Grid.Column="3" Content="Import Windows Users..." Click="ImportWindowsUsersBtn_Click" Style="{StaticResource SecondaryBtn}" Height="36" VerticalAlignment="Center"/>
+                    <Button Grid.Column="5" Content="+ Add User..." Click="AddUserModalBtn_Click" Style="{StaticResource PrimaryBtn}" Height="36" VerticalAlignment="Center"/>
                 </Grid>
 
                 <!-- Users Grid -->
@@ -544,9 +547,10 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" SortMemberPath="Username" Width="200"/>
+                            <DataGridTextColumn Header="Username" Binding="{Binding Username}" SortMemberPath="Username" Width="180"/>
                             <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" SortMemberPath="FullName" Width="*"/>
-                            <DataGridTextColumn Header="Password" Binding="{Binding PasswordDisplay}" SortMemberPath="PasswordDisplay" Width="170"/>
+                            <DataGridTextColumn Header="Account Type" Binding="{Binding AuthTypeDisplay}" SortMemberPath="AuthTypeDisplay" Width="150"/>
+                            <DataGridTextColumn Header="Credentials" Binding="{Binding PasswordDisplay}" SortMemberPath="PasswordDisplay" Width="165"/>
                             <DataGridTemplateColumn Header="Active" SortMemberPath="IsEnabled" Width="80">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -998,7 +1002,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Text="OpenSMB" FontSize="24" FontWeight="Bold" Foreground="White"/>
                                     <Border Background="#1D4ED8" CornerRadius="6" Padding="9,3" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.2" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.3" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="Fast, unlimited local network folder sharing for Windows 10 &amp; 11" FontSize="14" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,0,0,10"/>
@@ -1174,11 +1178,18 @@
                     <TextBlock Text="Full Name (Optional)" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
                     <TextBox x:Name="ModalFullNameBox" Margin="0,0,0,10"/>
 
-                    <TextBlock x:Name="ModalPasswordLabelText" Text="Password *" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
-                    <PasswordBox x:Name="ModalPasswordBox" Margin="0,0,0,10"/>
+                    <StackPanel x:Name="ModalPasswordPanel">
+                        <TextBlock x:Name="ModalPasswordLabelText" Text="Password *" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
+                        <PasswordBox x:Name="ModalPasswordBox" Margin="0,0,0,10"/>
 
-                    <TextBlock Text="Confirm Password" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
-                    <PasswordBox x:Name="ModalConfirmPasswordBox" Margin="0,0,0,12"/>
+                        <TextBlock Text="Confirm Password" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,4"/>
+                        <PasswordBox x:Name="ModalConfirmPasswordBox" Margin="0,0,0,12"/>
+                    </StackPanel>
+
+                    <Border x:Name="ModalWindowsAuthBanner" Visibility="Collapsed" Background="#172554" CornerRadius="8" Padding="12,10" Margin="0,0,0,12" BorderBrush="#2563EB" BorderThickness="1">
+                        <TextBlock Text="This account authenticates using its existing Windows password. Change the password in Windows Settings if needed."
+                                   FontSize="12" Foreground="#BFDBFE" TextWrapping="Wrap"/>
+                    </Border>
 
                     <CheckBox x:Name="ModalUserEnabledCheck" Content="Account Active" IsChecked="True" Foreground="White" Margin="0,0,0,16"/>
 
@@ -1267,6 +1278,7 @@
                     <PasswordBox x:Name="SetupConfirmBox" Margin="0,0,0,18"/>
 
                     <Button Content="Create Account &amp; Start Server" Click="CompleteSetupBtn_Click" Style="{StaticResource PrimaryBtn}"/>
+                    <Button Content="Or Import Existing Windows Users..." Click="SetupImportWindowsBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
         </Grid>
@@ -1413,6 +1425,71 @@
                                     Style="{StaticResource PrimaryBtn}"/>
                         </StackPanel>
                     </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- IN-WINDOW OVERLAY 5C: IMPORT WINDOWS USERS -->
+        <Grid x:Name="ImportWindowsUsersOverlay" Grid.ColumnSpan="2" Background="#B8020617" Visibility="Collapsed">
+            <Border Background="{StaticResource SurfaceDark}" Width="620" MaxHeight="560" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    CornerRadius="14" Padding="24" BorderBrush="#3B82F6" BorderThickness="1.2">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <TextBlock Text="Import Windows Users" FontSize="20" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="Select existing Windows accounts on this PC to grant OpenSMB access using their current Windows passwords."
+                                   FontSize="12.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="ImportWinSearchBox" Grid.Column="0" Height="34" Margin="0,0,10,0"
+                                 Tag="Search Windows users..." TextChanged="ImportWinSearchBox_TextChanged"/>
+                        <Button Grid.Column="1" Content="Select All" Click="ImportWinSelectAllBtn_Click" Style="{StaticResource SecondaryBtn}" Height="34" Margin="0,0,8,0"/>
+                        <Button Grid.Column="2" Content="Clear" Click="ImportWinClearAllBtn_Click" Style="{StaticResource SecondaryBtn}" Height="34"/>
+                    </Grid>
+
+                    <Border Grid.Row="2" Background="#0B1120" CornerRadius="10" Padding="8" BorderBrush="{StaticResource BorderDark}" BorderThickness="1" MinHeight="220">
+                        <DataGrid x:Name="ImportWindowsGrid" IsReadOnly="True" SelectionMode="Single" AutoGenerateColumns="False"
+                                  CanUserAddRows="False" CanUserDeleteRows="False">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Import" Width="68">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      IsEnabled="{Binding CanSelect}"
+                                                      Click="ImportWinRowCheck_Click"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Cursor="Hand"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Username" Binding="{Binding Username}" Width="165"/>
+                                <DataGridTextColumn Header="Full Name" Binding="{Binding FullName}" Width="*"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="170"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <TextBlock Grid.Row="3" Text="Note: Blank-password Windows accounts cannot sign in over network SMB. Imported users appear in Users &amp; Access and Shared Folders immediately."
+                               FontSize="11.5" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,10,0,12"/>
+
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="ImportWinCancelBtn_Click" Style="{StaticResource SecondaryBtn}" Margin="0,0,10,0"/>
+                        <Button x:Name="ImportWinConfirmBtn" Content="Import Selected" Click="ImportWinConfirmBtn_Click" Style="{StaticResource PrimaryBtn}"/>
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>

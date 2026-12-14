@@ -180,6 +180,9 @@ public sealed class NamedPipeControlServer
                 var unbanAllRes = _engine.UnbanAllIps();
                 return unbanAllRes.Success ? PipeResponse.Ok(_engine.GetStatus(), unbanAllRes.Message) : PipeResponse.Fail(unbanAllRes.Message);
 
+            case PipeCommands.GetWindowsUsers:
+                return PipeResponse.Ok(WindowsAccountEnumerator.GetEnabledLocalAccounts());
+
             case PipeCommands.GetLogs:
                 return PipeResponse.Ok(_logBuffer.GetRecentLines());
 

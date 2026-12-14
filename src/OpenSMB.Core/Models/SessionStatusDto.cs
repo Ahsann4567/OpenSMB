@@ -49,3 +49,10 @@ public sealed class ActiveSessionDto
     public int OpenFileCount { get; set; }
     public List<string> OpenFiles { get; set; } = new();
 }
+
+public sealed class WindowsAccountDto
+{
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public bool HasEmptyPassword { get; set; }
+}

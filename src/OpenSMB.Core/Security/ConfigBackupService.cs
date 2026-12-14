@@ -42,9 +42,10 @@ public static class ConfigBackupService
             {
                 Username = u.Username,
                 FullName = u.FullName,
-                Password = u.Password,
+                Password = u.UseWindowsAuth ? string.Empty : u.Password,
                 ProtectedPassword = string.Empty,
-                HasPassword = !string.IsNullOrEmpty(u.Password),
+                HasPassword = !u.UseWindowsAuth && !string.IsNullOrEmpty(u.Password),
+                UseWindowsAuth = u.UseWindowsAuth,
                 IsEnabled = u.IsEnabled
             }).ToList()
         };

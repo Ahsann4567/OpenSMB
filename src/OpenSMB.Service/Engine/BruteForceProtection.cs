@@ -207,7 +207,7 @@ internal sealed class AuditingNtlmMechanism : IGSSMechanism
     {
         NTStatus status = _inner.AcceptSecurityContext(ref context, inputToken, out outputToken);
 
-        if (status != NTStatus.STATUS_MORE_PROCESSING_REQUIRED)
+        if (status != NTStatus.STATUS_MORE_PROCESSING_REQUIRED && status != NTStatus.SEC_I_CONTINUE_NEEDED)
         {
             string userName = ExtractUserName(inputToken);
             _onAuthResult(context, userName, status);

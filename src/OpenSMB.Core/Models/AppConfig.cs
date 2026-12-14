@@ -53,10 +53,19 @@ public sealed class UserConfig
     public string ProtectedPassword { get; set; } = string.Empty;
 
     public bool HasPassword { get; set; }
+    public bool UseWindowsAuth { get; set; }
     public bool IsEnabled { get; set; } = true;
 
     [JsonIgnore]
-    public string PasswordDisplay => HasPassword ? "Saved securely" : "Not Set";
+    public string AuthTypeDisplay => UseWindowsAuth ? "Windows Account" : "OpenSMB Account";
+
+    [JsonIgnore]
+    public string PasswordDisplay => UseWindowsAuth
+        ? "Windows Credentials"
+        : HasPassword ? "Saved securely" : "Not Set";
+
+    [JsonIgnore]
+    public bool CanAuthenticate => IsEnabled && (UseWindowsAuth || HasPassword || !string.IsNullOrEmpty(Password));
 }
 
 public sealed class ShareConfig

@@ -80,6 +80,15 @@ public sealed class PipeControlClient
     public Task<PipeResponse> UnbanAllIpsAsync() =>
         SendCommandAsync(PipeCommands.UnbanAllIps);
 
+    public async Task<(bool Ok, List<WindowsAccountDto> Accounts, string Message)> GetWindowsUsersAsync()
+    {
+        var resp = await SendCommandAsync(PipeCommands.GetWindowsUsers, timeoutMs: 8000);
+        if (!resp.Success || string.IsNullOrWhiteSpace(resp.PayloadJson))
+            return (false, new List<WindowsAccountDto>(), resp.Message);
+        var accounts = JsonSerializer.Deserialize<List<WindowsAccountDto>>(resp.PayloadJson) ?? new List<WindowsAccountDto>();
+        return (true, accounts, resp.Message);
+    }
+
     public async Task<(bool Ok, string BackupJson, string Message)> ExportBackupAsync(string passphrase)
     {
         var resp = await SendCommandAsync(PipeCommands.ExportBackup, new BackupIpcPayload { Passphrase = passphrase }, timeoutMs: 8000);

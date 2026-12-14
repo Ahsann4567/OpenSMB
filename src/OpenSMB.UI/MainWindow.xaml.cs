@@ -27,7 +27,7 @@ namespace OpenSMB.UI;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "v1.5.2";
+    private const string AppVersion = "v1.5.3";
     private const string GitHubRepoUrl = "https://github.com/yeasir19/OpenSMB";
     private const string GitHubReleasesUrl = "https://github.com/yeasir19/OpenSMB/releases";
     private const string GitHubIssuesUrl = "https://github.com/yeasir19/OpenSMB/issues";
@@ -50,6 +50,37 @@ public partial class MainWindow : Window
     {
         public string Username { get; set; } = string.Empty;
         public string AccessLevel { get; set; } = "None";
+    }
+
+    public sealed class ImportWindowsUserRow : INotifyPropertyChanged
+    {
+        private bool _isSelected;
+        public string Username { get; init; } = string.Empty;
+        public string FullName { get; init; } = string.Empty;
+        public bool HasEmptyPassword { get; init; }
+        public bool IsAlreadyImported { get; init; }
+        public bool CanSelect => !IsAlreadyImported;
+
+        public string StatusText => IsAlreadyImported
+            ? "Already Imported"
+            : HasEmptyPassword
+                ? "Blank password (SMB blocked)"
+                : "Ready to import";
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected != value)
+                {
+                    _isSelected = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                }
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public sealed class SessionFileDetailRow
@@ -96,7 +127,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ActiveSessionDto> _sessions = new();
     private readonly ObservableCollection<ShareConfig> _shares = new();
     private readonly ObservableCollection<UserConfig> _users = new();
+    private readonly ObservableCollection<ImportWindowsUserRow> _importWindowsRows = new();
     private readonly ObservableCollection<ShareUserPermissionRow> _sharePermissionRows = new();
+    private bool _importFromSetup;
     private readonly ObservableCollection<SessionFileDetailRow> _sessionDetailFiles = new();
     private readonly ObservableCollection<AutoBannedIpDto> _autoBannedIps = new();
     private readonly HashSet<string> _notifiedAutoBans = new(StringComparer.OrdinalIgnoreCase);
@@ -127,12 +160,14 @@ public partial class MainWindow : Window
         SessionsGrid.ItemsSource = _sessions;
         SharesGrid.ItemsSource = _shares;
         UsersGrid.ItemsSource = _users;
+        ImportWindowsGrid.ItemsSource = _importWindowsRows;
         ModalUserPermGrid.ItemsSource = _sharePermissionRows;
         SessionFilesList.ItemsSource = _sessionDetailFiles;
         AutoBannedIpsList.ItemsSource = _autoBannedIps;
 
         CollectionViewSource.GetDefaultView(_shares).Filter = FilterShareItem;
         CollectionViewSource.GetDefaultView(_users).Filter = FilterUserItem;
+        CollectionViewSource.GetDefaultView(_importWindowsRows).Filter = FilterImportWinItem;
 
         PopulateNetworkOptions();
         InitializeSystemTray();
@@ -1683,10 +1718,27 @@ public partial class MainWindow : Window
             ModalUsernameBox.Opacity = 1.0;
             ModalFullNameBox.Text = string.Empty;
             ModalPasswordLabelText.Text = "Password *";
+            ModalPasswordPanel.Visibility = Visibility.Visible;
+            ModalWindowsAuthBanner.Visibility = Visibility.Collapsed;
             ModalUserEnabledCheck.IsChecked = true;
             ModalUserSaveBtn.Content = "Create User";
             UserEditorOverlay.Visibility = Visibility.Visible;
             ModalUsernameBox.Focus();
+        }
+        else if (existingUser.UseWindowsAuth)
+        {
+            ModalUserTitleText.Text = $"Edit Windows User — {existingUser.Username}";
+            ModalUserSubtitleText.Text = "Update display name or turn this imported Windows account on or off.";
+            ModalUsernameBox.Text = existingUser.Username;
+            ModalUsernameBox.IsReadOnly = true;
+            ModalUsernameBox.Opacity = 0.7;
+            ModalFullNameBox.Text = existingUser.FullName;
+            ModalPasswordPanel.Visibility = Visibility.Collapsed;
+            ModalWindowsAuthBanner.Visibility = Visibility.Visible;
+            ModalUserEnabledCheck.IsChecked = existingUser.IsEnabled;
+            ModalUserSaveBtn.Content = "Save Changes";
+            UserEditorOverlay.Visibility = Visibility.Visible;
+            ModalFullNameBox.Focus();
         }
         else
         {
@@ -1697,6 +1749,8 @@ public partial class MainWindow : Window
             ModalUsernameBox.Opacity = 0.7;
             ModalFullNameBox.Text = existingUser.FullName;
             ModalPasswordLabelText.Text = "New Password (leave blank to keep current password)";
+            ModalPasswordPanel.Visibility = Visibility.Visible;
+            ModalWindowsAuthBanner.Visibility = Visibility.Collapsed;
             ModalUserEnabledCheck.IsChecked = existingUser.IsEnabled;
             ModalUserSaveBtn.Content = "Save Changes";
             UserEditorOverlay.Visibility = Visibility.Visible;
@@ -1710,8 +1764,9 @@ public partial class MainWindow : Window
     {
         var username = ModalUsernameBox.Text.Trim();
         var fullName = ModalFullNameBox.Text.Trim();
-        var password = ModalPasswordBox.Password;
-        var confirm = ModalConfirmPasswordBox.Password;
+        bool isWindowsAuth = _editingUserOriginal?.UseWindowsAuth == true;
+        var password = isWindowsAuth ? string.Empty : ModalPasswordBox.Password;
+        var confirm = isWindowsAuth ? string.Empty : ModalConfirmPasswordBox.Password;
 
         if (string.IsNullOrWhiteSpace(username) || username.Contains(' ') || username.Contains('\\') || username.Contains('/'))
         {
@@ -1734,7 +1789,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if ((!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirm)) && password != confirm)
+        if (!isWindowsAuth && (!string.IsNullOrEmpty(password) || !string.IsNullOrEmpty(confirm)) && password != confirm)
         {
             await ShowInfoAsync("Validation", "Passwords do not match.");
             return;
@@ -1745,7 +1800,8 @@ public partial class MainWindow : Window
             Username = username,
             FullName = fullName,
             Password = password,
-            HasPassword = !string.IsNullOrEmpty(password) || (_editingUserOriginal?.HasPassword ?? false),
+            HasPassword = !isWindowsAuth && (!string.IsNullOrEmpty(password) || (_editingUserOriginal?.HasPassword ?? false)),
+            UseWindowsAuth = isWindowsAuth,
             IsEnabled = ModalUserEnabledCheck.IsChecked == true
         };
 
@@ -1758,6 +1814,123 @@ public partial class MainWindow : Window
         ModalConfirmPasswordBox.Clear();
         UserEditorOverlay.Visibility = Visibility.Collapsed;
         await AutoSaveAndApplyAsync();
+    }
+
+    // --- Selective Windows User Import ---
+    private async void ImportWindowsUsersBtn_Click(object sender, RoutedEventArgs e) =>
+        await OpenImportWindowsModalAsync(fromSetup: false);
+
+    private async void SetupImportWindowsBtn_Click(object sender, RoutedEventArgs e) =>
+        await OpenImportWindowsModalAsync(fromSetup: true);
+
+    private async Task OpenImportWindowsModalAsync(bool fromSetup)
+    {
+        _importFromSetup = fromSetup;
+        var (ok, accounts, msg) = await _pipe.GetWindowsUsersAsync();
+        if (!ok)
+        {
+            await ShowInfoAsync("Import Windows Users", $"Could not read Windows user accounts:\n{msg}");
+            return;
+        }
+
+        if (accounts.Count == 0)
+        {
+            await ShowInfoAsync("Import Windows Users", "No enabled Windows user accounts were found on this PC.");
+            return;
+        }
+
+        var existingSet = _users.Select(u => u.Username).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _importWindowsRows.Clear();
+        foreach (var acct in accounts)
+        {
+            bool already = existingSet.Contains(acct.Username);
+            _importWindowsRows.Add(new ImportWindowsUserRow
+            {
+                Username = acct.Username,
+                FullName = acct.FullName,
+                HasEmptyPassword = acct.HasEmptyPassword,
+                IsAlreadyImported = already,
+                IsSelected = already
+            });
+        }
+
+        ImportWinSearchBox.Text = string.Empty;
+        UpdateImportWinConfirmLabel();
+        ImportWindowsUsersOverlay.Visibility = Visibility.Visible;
+        ImportWinSearchBox.Focus();
+    }
+
+    private void ImportWinSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+        CollectionViewSource.GetDefaultView(_importWindowsRows)?.Refresh();
+
+    private void ImportWinSelectAllBtn_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _importWindowsRows.Where(r => r.CanSelect && FilterImportWinItem(r)))
+        {
+            row.IsSelected = true;
+        }
+        UpdateImportWinConfirmLabel();
+    }
+
+    private void ImportWinClearAllBtn_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var row in _importWindowsRows.Where(r => r.CanSelect))
+        {
+            row.IsSelected = false;
+        }
+        UpdateImportWinConfirmLabel();
+    }
+
+    private void ImportWinRowCheck_Click(object sender, RoutedEventArgs e) => UpdateImportWinConfirmLabel();
+
+    private void UpdateImportWinConfirmLabel()
+    {
+        int count = _importWindowsRows.Count(r => r.CanSelect && r.IsSelected);
+        ImportWinConfirmBtn.Content = count > 0 ? $"Import Selected ({count})" : "Import Selected";
+        ImportWinConfirmBtn.IsEnabled = count > 0;
+    }
+
+    private void ImportWinCancelBtn_Click(object sender, RoutedEventArgs e) =>
+        ImportWindowsUsersOverlay.Visibility = Visibility.Collapsed;
+
+    private async void ImportWinConfirmBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var toImport = _importWindowsRows.Where(r => r.CanSelect && r.IsSelected).ToList();
+        if (toImport.Count == 0)
+        {
+            await ShowInfoAsync("Import Windows Users", "Select at least one Windows user account to import.");
+            return;
+        }
+
+        foreach (var item in toImport)
+        {
+            if (_users.Any(u => string.Equals(u.Username, item.Username, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            _users.Add(new UserConfig
+            {
+                Username = item.Username,
+                FullName = item.FullName,
+                Password = string.Empty,
+                HasPassword = false,
+                UseWindowsAuth = true,
+                IsEnabled = true
+            });
+        }
+
+        ImportWindowsUsersOverlay.Visibility = Visibility.Collapsed;
+        bool saved = await AutoSaveAndApplyAsync();
+        if (saved && _importFromSetup && !_isServerRunning)
+        {
+            var startResp = await _pipe.SendCommandAsync(PipeCommands.StartServer);
+            if (!startResp.Success)
+            {
+                await ShowInfoAsync("Server Start", startResp.Message);
+            }
+            await RefreshStatusAsync();
+        }
     }
 
     private async void UserActiveCheck_Click(object sender, RoutedEventArgs e)
@@ -2163,7 +2336,17 @@ public partial class MainWindow : Window
         var q = UsersSearchBox?.Text.Trim();
         if (string.IsNullOrEmpty(q)) return true;
         return user.Username.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               user.FullName.Contains(q, StringComparison.OrdinalIgnoreCase);
+               user.FullName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               user.AuthTypeDisplay.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool FilterImportWinItem(object obj)
+    {
+        if (obj is not ImportWindowsUserRow row) return false;
+        var q = ImportWinSearchBox?.Text.Trim();
+        if (string.IsNullOrEmpty(q)) return true;
+        return row.Username.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               row.FullName.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
     private void SharesSearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>

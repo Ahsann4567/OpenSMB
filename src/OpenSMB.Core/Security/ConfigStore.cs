@@ -91,6 +91,14 @@ public sealed class ConfigStore
             bool needsMigrationSave = false;
             foreach (var user in config.Users)
             {
+                if (user.UseWindowsAuth)
+                {
+                    user.Password = string.Empty;
+                    user.ProtectedPassword = string.Empty;
+                    user.HasPassword = false;
+                    continue;
+                }
+
                 if (!string.IsNullOrEmpty(user.ProtectedPassword))
                 {
                     try
@@ -179,20 +187,23 @@ public sealed class ConfigStore
                 string protectedPwd = string.Empty;
                 string plainPwd = string.Empty;
 
-                if (!string.IsNullOrEmpty(u.Password))
+                if (!u.UseWindowsAuth)
                 {
-                    plainPwd = u.Password;
-                    protectedPwd = DpapiProtector.Protect(plainPwd);
-                }
-                else if (u.HasPassword && existing.TryGetValue(username, out var oldProtected) && !string.IsNullOrEmpty(oldProtected))
-                {
-                    protectedPwd = oldProtected;
-                    plainPwd = DpapiProtector.Unprotect(oldProtected);
-                }
-                else if (!string.IsNullOrEmpty(u.ProtectedPassword))
-                {
-                    protectedPwd = u.ProtectedPassword;
-                    plainPwd = DpapiProtector.Unprotect(protectedPwd);
+                    if (!string.IsNullOrEmpty(u.Password))
+                    {
+                        plainPwd = u.Password;
+                        protectedPwd = DpapiProtector.Protect(plainPwd);
+                    }
+                    else if (u.HasPassword && existing.TryGetValue(username, out var oldProtected) && !string.IsNullOrEmpty(oldProtected))
+                    {
+                        protectedPwd = oldProtected;
+                        plainPwd = DpapiProtector.Unprotect(oldProtected);
+                    }
+                    else if (!string.IsNullOrEmpty(u.ProtectedPassword))
+                    {
+                        protectedPwd = u.ProtectedPassword;
+                        plainPwd = DpapiProtector.Unprotect(protectedPwd);
+                    }
                 }
 
                 normalized.Users.Add(new UserConfig
@@ -201,7 +212,8 @@ public sealed class ConfigStore
                     FullName = (u.FullName ?? string.Empty).Trim(),
                     Password = plainPwd,
                     ProtectedPassword = protectedPwd,
-                    HasPassword = !string.IsNullOrEmpty(plainPwd),
+                    HasPassword = !u.UseWindowsAuth && !string.IsNullOrEmpty(plainPwd),
+                    UseWindowsAuth = u.UseWindowsAuth,
                     IsEnabled = u.IsEnabled
                 });
             }
@@ -275,7 +287,8 @@ public sealed class ConfigStore
                 FullName = u.FullName,
                 Password = string.Empty,
                 ProtectedPassword = string.Empty,
-                HasPassword = u.HasPassword || !string.IsNullOrEmpty(u.Password) || !string.IsNullOrEmpty(u.ProtectedPassword),
+                HasPassword = !u.UseWindowsAuth && (u.HasPassword || !string.IsNullOrEmpty(u.Password) || !string.IsNullOrEmpty(u.ProtectedPassword)),
+                UseWindowsAuth = u.UseWindowsAuth,
                 IsEnabled = u.IsEnabled
             }).ToList(),
             Shares = source.Shares.Select(s => new ShareConfig

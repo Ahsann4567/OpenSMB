@@ -84,9 +84,9 @@ public sealed class OpenSmbServerEngine : IDisposable
             var settings = _currentConfig.Server;
             _transferStats.UpdateLimits(settings.MaxReadMbPerSec, settings.MaxWriteMbPerSec);
 
-            if (!_currentConfig.Users.Any(u => u.IsEnabled && !string.IsNullOrEmpty(u.Password)))
+            if (!_currentConfig.Users.Any(u => u.CanAuthenticate))
             {
-                _lastError = "Initial setup required: create at least one enabled user account before starting.";
+                _lastError = "Initial setup required: create or import at least one enabled user account before starting.";
                 _logger.LogWarning("{Message}", _lastError);
                 return (false, _lastError);
             }
@@ -114,10 +114,7 @@ public sealed class OpenSmbServerEngine : IDisposable
 
             try
             {
-                var authProvider = new IndependentNTLMAuthenticationProvider(
-                    GetUserPassword,
-                    maxLoginAttemptsInWindow: 1000,
-                    loginWindowDuration: TimeSpan.FromMinutes(5));
+                var authProvider = new HybridNtlmMechanism(GetUserPassword, LookupUserAuth);
                 var auditingAuth = new AuditingNtlmMechanism(authProvider, HandleNtlmAuthResult);
                 var gssProvider = new GSSProvider(auditingAuth);
 
@@ -255,7 +252,7 @@ public sealed class OpenSmbServerEngine : IDisposable
                 return (true, "Configuration saved.");
             }
 
-            if (!saved.Users.Any(u => u.IsEnabled && !string.IsNullOrEmpty(u.Password)))
+            if (!saved.Users.Any(u => u.CanAuthenticate))
             {
                 Stop();
                 _lastError = "Server stopped because no enabled user accounts remain.";
@@ -596,11 +593,26 @@ public sealed class OpenSmbServerEngine : IDisposable
         return null;
     }
 
+    private (bool Found, bool IsEnabled, bool UseWindowsAuth) LookupUserAuth(string userName)
+    {
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            return (false, false, false);
+        }
+
+        var snapshot = _currentConfig;
+        var user = snapshot.Users.FirstOrDefault(
+            u => string.Equals(u.Username, userName.Trim(), StringComparison.OrdinalIgnoreCase));
+        return user is null
+            ? (false, false, false)
+            : (true, user.IsEnabled, user.UseWindowsAuth);
+    }
+
     private string? GetUserPassword(string userName)
     {
         var snapshot = _currentConfig;
         var user = snapshot.Users.FirstOrDefault(
-            u => u.IsEnabled && string.Equals(u.Username, userName, StringComparison.OrdinalIgnoreCase));
+            u => u.IsEnabled && !u.UseWindowsAuth && string.Equals(u.Username, userName, StringComparison.OrdinalIgnoreCase));
         return string.IsNullOrEmpty(user?.Password) ? null : user.Password;
     }
 

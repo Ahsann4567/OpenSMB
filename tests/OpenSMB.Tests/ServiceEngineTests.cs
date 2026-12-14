@@ -263,4 +263,61 @@ public sealed class ServiceEngineTests : IDisposable
         Assert.Equal(initialBytes, readBack);
         Assert.Equal(NTStatus.STATUS_SUCCESS, store.CloseFile(readHandle));
     }
+
+    [Fact]
+    public void HybridNtlmMechanism_AuthenticatesOpenSmbUsersOverSspiChallenge_AndBlocksUnimportedUsers()
+    {
+        var users = new Dictionary<string, (bool Enabled, bool WinAuth, string Password)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["alice"] = (true, false, "SecretPass!99"),
+            ["win_disabled"] = (false, true, string.Empty)
+        };
+
+        var mech = new HybridNtlmMechanism(
+            u => users.TryGetValue(u, out var entry) && entry.Enabled && !entry.WinAuth ? entry.Password : null,
+            u => users.TryGetValue(u, out var entry) ? (true, entry.Enabled, entry.WinAuth) : (false, false, false));
+
+        // 1. Valid custom OpenSMB user completes NTLMv2 handshake with matching session key
+        var okClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
+            "WORKGROUP", "alice", "SecretPass!99", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
+        var type1 = okClient.InitializeSecurityContext(Array.Empty<byte>());
+        object ctx = null!;
+        Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref ctx, type1, out var type2));
+        var type3 = okClient.InitializeSecurityContext(type2);
+        Assert.Equal(NTStatus.STATUS_SUCCESS, mech.AcceptSecurityContext(ref ctx, type3, out _));
+
+        var serverSessionKey = mech.GetContextAttribute(ctx, SMBLibrary.Authentication.GSSAPI.GSSAttributeName.SessionKey) as byte[];
+        Assert.NotNull(serverSessionKey);
+        Assert.Equal(okClient.GetSessionKey(), serverSessionKey);
+        Assert.True(mech.DeleteSecurityContext(ref ctx));
+
+        // 2. Wrong password fails cleanly
+        var badClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
+            "WORKGROUP", "alice", "WrongPass!", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
+        object badCtx = null!;
+        Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref badCtx, badClient.InitializeSecurityContext(Array.Empty<byte>()), out var badType2));
+        Assert.Equal(NTStatus.STATUS_LOGON_FAILURE, mech.AcceptSecurityContext(ref badCtx, badClient.InitializeSecurityContext(badType2), out _));
+        Assert.True(mech.DeleteSecurityContext(ref badCtx));
+
+        // 3. Unimported or disabled Windows account is rejected before touching SSPI
+        foreach (var deniedUser in new[] { "stranger_win_user", "win_disabled" })
+        {
+            var deniedClient = new SMBLibrary.Client.Authentication.NTLMAuthenticationClient(
+                "WORKGROUP", deniedUser, "Anything123", string.Empty, SMBLibrary.Client.AuthenticationMethod.NTLMv2);
+            object deniedCtx = null!;
+            Assert.Equal(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, mech.AcceptSecurityContext(ref deniedCtx, deniedClient.InitializeSecurityContext(Array.Empty<byte>()), out var dType2));
+            Assert.Equal(NTStatus.STATUS_LOGON_FAILURE, mech.AcceptSecurityContext(ref deniedCtx, deniedClient.InitializeSecurityContext(dType2), out _));
+            Assert.True(mech.DeleteSecurityContext(ref deniedCtx));
+        }
+    }
+
+    [Fact]
+    public void WindowsAccountEnumerator_FiltersBuiltInSystemAccounts()
+    {
+        var accounts = WindowsAccountEnumerator.GetEnabledLocalAccounts();
+        Assert.DoesNotContain(accounts, a => string.Equals(a.Username, "Guest", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(accounts, a => string.Equals(a.Username, "DefaultAccount", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(accounts, a => string.Equals(a.Username, "WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(accounts, a => a.Username.EndsWith("$", StringComparison.Ordinal));
+    }
 }

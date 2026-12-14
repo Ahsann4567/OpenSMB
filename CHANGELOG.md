@@ -2,6 +2,15 @@
 
 All notable changes to **OpenSMB** are documented in this file.
 
+## [v1.5.3] - 2026-12-14
+
+### Added
+- **Selective Windows User Account Integration & Import (`UseWindowsAuth`):**
+  - Added **Import Windows Users...** to both **Users & Access** and the **Welcome** setup screen, listing enabled local Windows accounts (`NetworkAPI.EnumerateEnabledUsers` + `NetUserGetInfo`) with search filtering, multi-select checkboxes, blank-password warnings, and duplicate detection.
+  - Added `HybridNtlmMechanism` (`IntegratedNTLMAuthenticationProvider` via Windows SSPI + `IndependentNTLMAuthenticationProvider` for OpenSMB accounts) so selectively imported Windows accounts authenticate seamlessly with their existing Windows passwords alongside custom OpenSMB accounts — without ever reading, copying, or storing Windows passwords.
+  - Enforced strict selective access control: unimported or disabled Windows accounts are denied immediately (`STATUS_LOGON_FAILURE`), while imported Windows accounts integrate fully with per-share permissions, **Brute-Force Auto-Ban Shield**, `Active` toggles, and `.opensmb` backups.
+  - Added an **Account Type** column (`Windows Account` vs `OpenSMB Account`) to **Users & Access** and updated the user editor modal to hide password prompts for Windows-authenticated accounts.
+
 ## [v1.5.2] - 2026-12-12
 
 ### Added

@@ -19,6 +19,7 @@ public static class PipeCommands
     public const string DisconnectClient = "DISCONNECT_CLIENT";
     public const string UnbanIp = "UNBAN_IP";
     public const string UnbanAllIps = "UNBAN_ALL_IPS";
+    public const string GetWindowsUsers = "GET_WINDOWS_USERS";
     public const string GetLogs = "GET_LOGS";
     public const string ExportBackup = "EXPORT_BACKUP";
     public const string ImportBackup = "IMPORT_BACKUP";
