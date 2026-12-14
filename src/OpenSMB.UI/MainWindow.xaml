@@ -32,7 +32,7 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="OpenSMB" FontSize="19" FontWeight="Bold" Foreground="White"/>
                             <Border Background="#1E3A8A" CornerRadius="6" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v1.5.6" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
+                                <TextBlock Text="v1.5.7" FontSize="10" FontWeight="SemiBold" Foreground="#93C5FD"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="Local Network File Sharing" FontSize="11" Foreground="{StaticResource TextMuted}"/>
@@ -1008,7 +1008,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                     <TextBlock Text="OpenSMB" FontSize="24" FontWeight="Bold" Foreground="White"/>
                                     <Border Background="#1D4ED8" CornerRadius="6" Padding="9,3" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.6" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
+                                        <TextBlock x:Name="AboutVersionText" Text="v1.5.7" FontSize="12" FontWeight="SemiBold" Foreground="White"/>
                                     </Border>
                                 </StackPanel>
                                 <TextBlock Text="Turn any Windows 10 or 11 PC into a fast, manageable local NAS — unlimited SMB2/SMB3 sharing beyond the 20-user cap" FontSize="14" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,0,0,10"/>

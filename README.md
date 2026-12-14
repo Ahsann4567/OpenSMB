@@ -34,9 +34,12 @@
 </p>
 
 <details>
-<summary>More Screenshots — Server Settings (SMB Dialects, Speed Caps, Low-Disk Protection &amp; IP Control)</summary>
+<summary>More Screenshots — Server Settings &amp; Activity Logs</summary>
 <p align="center">
   <img src="assets/SS-Dashboard-02.png" alt="OpenSMB Server Settings — SMB3/SMB2/SMB1, Speed Limits, Low-Disk Write Protection and Hybrid IP Access Control" width="880" />
+</p>
+<p align="center">
+  <img src="assets/SS-Dashboard-03.png" alt="OpenSMB Activity Logs — Persistent Event Stream, Category &amp; Time Filters, and Diagnostic Zip Export" width="880" />
 </p>
 </details>
 
@@ -128,7 +131,7 @@ dotnet test OpenSMB.sln -c Release
 ## Project Structure
 
 - `.github/` — CI/Release workflows, Issue/PR templates, and Dependabot configuration.
-- `assets/` — Transparent Windows 11 app icons (`OpenSMB.ico`, `OpenSMB.png`) and UI screenshots (`SS-Dashboard-01.png`, `SS-Dashboard-02.png`).
+- `assets/` — Transparent Windows 11 app icons (`OpenSMB.ico`, `OpenSMB.png`) and UI screenshots (`SS-Dashboard-01.png`, `SS-Dashboard-02.png`, `SS-Dashboard-03.png`).
 - `installer/` — Inno Setup 6 script (`OpenSMB.iss`) supporting Full & Slim builds, smart upgrades, crash recovery, and uninstall cleanup.
 - `scripts/` — `Build-Installer.ps1`, `Free-Port445.ps1`, `Restore-WindowsSharing.ps1`.
 - `src/OpenSMB.Core/` — Shared models, DPAPI credential protector, AES-256-GCM `ConfigBackupService`, hybrid CIDR `IpFilterEvaluator`, ACL-secured `ConfigStore`, and IPC protocol.

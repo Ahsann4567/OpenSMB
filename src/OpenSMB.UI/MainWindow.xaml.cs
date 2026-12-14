@@ -27,7 +27,7 @@ namespace OpenSMB.UI;
 
 public partial class MainWindow : Window
 {
-    private const string AppVersion = "v1.5.6";
+    private const string AppVersion = "v1.5.7";
     private const string GitHubRepoUrl = "https://github.com/yeasir19/OpenSMB";
     private const string GitHubReleasesUrl = "https://github.com/yeasir19/OpenSMB/releases";
     private const string GitHubIssuesUrl = "https://github.com/yeasir19/OpenSMB/issues";
@@ -1707,6 +1707,11 @@ public partial class MainWindow : Window
     // --- Shared DataGrid Right-Click Selection & Guard ---
     private void DataGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (sender is not System.Windows.Controls.DataGrid ownerGrid)
+        {
+            return;
+        }
+
         var current = e.OriginalSource as DependencyObject;
         while (current is not null && current is not System.Windows.Controls.DataGridRow)
         {
@@ -1715,18 +1720,32 @@ public partial class MainWindow : Window
                 : LogicalTreeHelper.GetParent(current);
         }
 
-        if (current is System.Windows.Controls.DataGridRow row)
+        ApplyRightClickSelection(ownerGrid, current as System.Windows.Controls.DataGridRow);
+    }
+
+    public static void ApplyRightClickSelection(
+        System.Windows.Controls.DataGrid ownerGrid,
+        System.Windows.Controls.DataGridRow? row)
+    {
+        if (row is not null)
         {
-            if (!row.IsSelected && sender is System.Windows.Controls.DataGrid ownerGrid)
+            if (!row.IsSelected)
             {
-                ownerGrid.SelectedItems.Clear();
-                row.IsSelected = true;
+                if (ownerGrid.SelectionMode == System.Windows.Controls.DataGridSelectionMode.Single)
+                {
+                    ownerGrid.SelectedItem = row.Item;
+                }
+                else
+                {
+                    ownerGrid.SelectedItems.Clear();
+                    row.IsSelected = true;
+                }
             }
             row.Focus();
         }
-        else if (sender is System.Windows.Controls.DataGrid grid)
+        else
         {
-            grid.SelectedItem = null;
+            ownerGrid.SelectedItem = null;
         }
     }
 

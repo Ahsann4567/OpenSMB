@@ -3,7 +3,7 @@
 ; Pass /DSlimBuild to ISCC.exe to build the framework-dependent slim installer (requires .NET 8 Desktop Runtime)
 
 #define MyAppName "OpenSMB"
-#define MyAppVersion "1.5.6"
+#define MyAppVersion "1.5.7"
 #define MyAppPublisher "OpenSMB"
 #define MyAppExeName "OpenSMB.UI.exe"
 #define MyAppId "{{B8E4A1D2-9C3F-4E7A-8B5D-1F2E3D4C5B6A}"

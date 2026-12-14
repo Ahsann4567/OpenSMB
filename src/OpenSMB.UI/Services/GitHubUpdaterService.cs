@@ -28,7 +28,7 @@ public sealed class GitHubUpdaterService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("OpenSMB-Updater/1.5.6");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("OpenSMB-Updater/1.5.7");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

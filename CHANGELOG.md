@@ -2,6 +2,13 @@
 
 All notable changes to **OpenSMB** are documented in this file.
 
+## [v1.5.7] - 2026-12-14
+
+### Fixed
+- **Users & Shared Folders Right-Click Crash (`InvalidOperationException`):**
+  - Fixed `MainWindow.DataGrid_PreviewMouseRightButtonDown` calling `SelectedItems.Clear()` on single-select DataGrids (`UsersGrid` and `SharesGrid`), which threw `System.InvalidOperationException: Can only change SelectedItems collection in multiple selection modes` when right-clicking an unselected row.
+  - Extracted `MainWindow.ApplyRightClickSelection` to assign `SelectedItem` in `Single` selection mode while keeping `SelectedItems.Clear()` + `IsSelected = true` for `Extended` multi-select grids (`SessionsGrid`), covered by an STA regression test in `UpdaterTests`.
+
 ## [v1.5.6] - 2026-12-14
 
 ### Fixed

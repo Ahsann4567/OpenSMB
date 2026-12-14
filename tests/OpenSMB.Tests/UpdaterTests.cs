@@ -84,4 +84,92 @@ public sealed class UpdaterTests
         Assert.InRange(clamped.Top!.Value, 0, 960);
         Assert.True(clamped.IsMaximized);
     }
+
+    [Fact]
+    public void ApplyRightClickSelection_WorksForSingleAndExtendedGridsWithoutCrashing()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var items = new[] { "alice", "bob", "charlie" };
+                var singleGrid = new System.Windows.Controls.DataGrid
+                {
+                    SelectionMode = System.Windows.Controls.DataGridSelectionMode.Single,
+                    ItemsSource = items,
+                    Width = 300,
+                    Height = 200
+                };
+                var extendedGrid = new System.Windows.Controls.DataGrid
+                {
+                    SelectionMode = System.Windows.Controls.DataGridSelectionMode.Extended,
+                    ItemsSource = items,
+                    Width = 300,
+                    Height = 200
+                };
+
+                var host = new System.Windows.Window
+                {
+                    ShowInTaskbar = false,
+                    WindowStyle = System.Windows.WindowStyle.None,
+                    Width = 320,
+                    Height = 420,
+                    Left = -32000,
+                    Top = -32000,
+                    Content = new System.Windows.Controls.StackPanel
+                    {
+                        Children = { singleGrid, extendedGrid }
+                    }
+                };
+
+                host.Show();
+                host.UpdateLayout();
+                try
+                {
+                    var sRow0 = (System.Windows.Controls.DataGridRow)singleGrid.ItemContainerGenerator.ContainerFromIndex(0);
+                    var sRow1 = (System.Windows.Controls.DataGridRow)singleGrid.ItemContainerGenerator.ContainerFromIndex(1);
+
+                    // Previously crashed with InvalidOperationException in Single mode
+                    OpenSMB.UI.MainWindow.ApplyRightClickSelection(singleGrid, sRow0);
+                    Assert.Equal("alice", singleGrid.SelectedItem);
+
+                    OpenSMB.UI.MainWindow.ApplyRightClickSelection(singleGrid, sRow1);
+                    Assert.Equal("bob", singleGrid.SelectedItem);
+
+                    OpenSMB.UI.MainWindow.ApplyRightClickSelection(singleGrid, null);
+                    Assert.Null(singleGrid.SelectedItem);
+
+                    // Extended mode clears multi-select on unselected row click, preserves on selected row click
+                    var eRow0 = (System.Windows.Controls.DataGridRow)extendedGrid.ItemContainerGenerator.ContainerFromIndex(0);
+                    var eRow1 = (System.Windows.Controls.DataGridRow)extendedGrid.ItemContainerGenerator.ContainerFromIndex(1);
+                    var eRow2 = (System.Windows.Controls.DataGridRow)extendedGrid.ItemContainerGenerator.ContainerFromIndex(2);
+
+                    extendedGrid.SelectedItems.Add("alice");
+                    extendedGrid.SelectedItems.Add("bob");
+
+                    OpenSMB.UI.MainWindow.ApplyRightClickSelection(extendedGrid, eRow0);
+                    Assert.Equal(2, extendedGrid.SelectedItems.Count);
+
+                    OpenSMB.UI.MainWindow.ApplyRightClickSelection(extendedGrid, eRow2);
+                    Assert.Single(extendedGrid.SelectedItems);
+                    Assert.Equal("charlie", extendedGrid.SelectedItem);
+                    Assert.False(eRow1.IsSelected);
+                }
+                finally
+                {
+                    host.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+    }
 }
